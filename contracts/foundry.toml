@@ -21,6 +21,9 @@ remappings = [
     "@openzeppelin/contracts@5.0.2/=lib/icm-contracts/lib/openzeppelin-contracts-upgradeable/lib/openzeppelin-contracts/contracts/",
     "@openzeppelin/contracts-upgradeable@5.0.2/=lib/icm-contracts/lib/openzeppelin-contracts-upgradeable/contracts/",
     "@avalabs/subnet-evm-contracts@1.2.2/=lib/icm-contracts/lib/subnet-evm/contracts/",
+    # Inside icm-contracts, unversioned OpenZeppelin imports (from contracts-upgradeable 5.0.2)
+    # must resolve to OZ 5.0.2, not to our OZ 5.7.0.
+    "lib/icm-contracts/:@openzeppelin/contracts/=lib/icm-contracts/lib/openzeppelin-contracts-upgradeable/lib/openzeppelin-contracts/contracts/",
 ]
 
 [rpc_endpoints]
