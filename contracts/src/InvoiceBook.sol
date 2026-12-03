@@ -25,7 +25,8 @@ import {IKycGate} from "./interfaces/IKycGate.sol";
 /// money in is `msg.value / 1e12` and money out is always `amountUsdc6 * 1e12`, so no
 /// remainder is ever created when funds are bridged back to C-Chain.
 ///
-/// Business errors (unverified buyer, unknown/closed invoice, wrong seller, overpayment) never
+/// Business errors (unverified buyer or seller, unknown/closed invoice, wrong seller,
+/// overpayment) never
 /// revert: a revert in `receiveTokens` would make ICTT send the funds to the fallback recipient
 /// with no record of whose they are. Instead the amount is put in a refund queue, and an
 /// operator calls `refund` to send it back to the buyer's C-Chain address.
@@ -53,7 +54,8 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
     enum RefundReason {
         BuyerNotVerified,
         InvalidInvoice,
-        Overpayment
+        Overpayment,
+        SellerNotVerified
     }
 
     struct Invoice {
@@ -347,6 +349,11 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
         // `status` is None for ids never issued, which also rules out seller == address(0).
         if ((status != Status.Open && status != Status.Partial) || inv.seller != seller) {
             _queueRefund(buyer, amountUsdc6, invoiceId, RefundReason.InvalidInvoice);
+            return;
+        }
+        // A seller whose KYC was revoked after issuing the invoice is not paid.
+        if (!KYC.isVerified(seller)) {
+            _queueRefund(buyer, amountUsdc6, invoiceId, RefundReason.SellerNotVerified);
             return;
         }
 

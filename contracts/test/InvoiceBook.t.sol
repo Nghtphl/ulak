@@ -262,6 +262,24 @@ contract InvoiceBookTest is Test {
         _assertSolvent();
     }
 
+    /// @dev L-2: the seller's KYC is revoked after the invoice was issued.
+    function test_RevokedSeller_QueuesRefund() public {
+        uint256 id = _invoice(12_000_000);
+        vm.prank(owner);
+        kyc.setVerified(seller, false);
+
+        vm.expectEmit(address(book));
+        emit InvoiceBook.RefundQueued(
+            0, buyer, id, 7_000_000, InvoiceBook.RefundReason.SellerNotVerified
+        );
+        _pay(id, seller, buyer, 7_000_000);
+
+        assertEq(uint8(book.getInvoice(id).status), uint8(InvoiceBook.Status.Open));
+        assertEq(book.sellerBalanceUsdc6(seller), 0);
+        assertEq(book.getRefund(0).amountUsdc6, 7_000_000);
+        _assertSolvent();
+    }
+
     /// @dev Regression for a gap in the design draft: an id that was never issued has
     /// seller == address(0), so a payload with seller == address(0) used to "match" it.
     function test_UnissuedInvoiceWithZeroSeller_QueuesRefund() public {
