@@ -71,6 +71,7 @@ list them if you used them.
 
 | Partner | Product | What it does in your project | How central is it? |
 |---|---|---|---|
+| Avalanche | ICTT (`ERC20TokenHome` on C-Chain → `NativeTokenRemote` on the L1), `sendAndCall` | `PayRouter` bridges each payment with `sendAndCall`; `InvoiceBook` implements `INativeSendAndCallReceiver.receiveTokens` and checks the source chain, TokenHome and router; refunds go back to C-Chain with `NativeTokenRemote.send` | Core |
 | Avalanche | TODO: e.g. C-Chain, own L1, ICM, ICTT, Builder Console, Avalanche MCP | TODO: the feature that relies on it | TODO: Core (the project does not work without it) / Supporting / Minor |
 | TODO | TODO | TODO | TODO |
 
@@ -120,8 +121,8 @@ An idea you had earlier is fine. Open-source libraries, frameworks and
 starter kits are fine; list them. AI use is unlimited; say how you used it.
 -->
 
-- **First commit of the project:** TODO: date and time, with timezone (after kickoff)
-- **Open-source libraries / starter kits:** TODO: name and link, e.g. OpenZeppelin, `forge init`, `create-next-app`. Or "None".
+- **First commit of the project:** 2026-12-04 01:41:56 +03:00 (`da0d316`), after kickoff. The three earlier commits are the template's own.
+- **Open-source libraries / starter kits:** [Foundry](https://github.com/foundry-rs/foundry) (`forge init`), [forge-std](https://github.com/foundry-rs/forge-std) v1.17.0, [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) v5.7.0 (Ownable2Step, ReentrancyGuard, SafeERC20, SafeCast). ICTT and Teleporter receiver **interfaces** copied unmodified from [ava-labs/icm-contracts](https://github.com/ava-labs/icm-contracts) `v1.0.9` (`dac6598`) into `contracts/src/vendor/icm-contracts/`, under the Ava Labs Ecosystem License shipped with them (the rest of the repo is MIT).
 - **How you used AI:** TODO: which tools (e.g. Claude Code with the Avalanche MCP server, Cursor, Codex) and what for (contracts, tests, frontend, docs, debugging).
 
 ---
@@ -189,13 +190,14 @@ valid answer; an empty row is not.
 
 | Risk | Applies? | How it is handled | Test |
 |---|---|---|---|
-| Reentrancy | TODO | TODO | TODO |
-| Oracle manipulation / stale prices | TODO | TODO | TODO |
-| Liquidation / insolvency / bad debt | TODO | TODO | TODO |
-| Access control (admin, upgrade, pause) | TODO | TODO | TODO |
-| Decimals and rounding | TODO | TODO | TODO |
-| Front-running / MEV | TODO | TODO | TODO |
-| First-depositor / share inflation (vaults) | TODO | TODO | TODO |
+| Reentrancy | Yes: `withdraw` and `refund` send value; `receiveTokens` and `payErc20` take it | `nonReentrant` on every function that moves funds; state is written before the external call (checks-effects-interactions); sellers are paid by pull (`withdraw`), never inside `receiveTokens` | `test_Reentrancy_WithdrawCannotBeReentered`, `test_Reentrancy_ReceiveTokensCannotBeReenteredFromWithdraw` |
+| Oracle manipulation / stale prices | No | No prices are used: USDC is paid and settled as USDC (6 decimals on C-Chain, native 18 decimals on the L1, fixed 1e12 scale) | N/A |
+| Liquidation / insolvency / bad debt | Partly: `InvoiceBook` holds buyers' and sellers' money | No lending. Every unit received is either credited to the invoice's seller or queued for refund; `InvoiceBook` balance always equals seller credit + pending refunds | `testFuzz_PaymentsConserveFunds`, `_assertSolvent` in `InvoiceBook.t.sol` |
+| Access control (admin, upgrade, pause) | Yes | No upgradeability. `Ownable2Step` owner on `KycGate` (approve accounts), `InvoiceBook` (set router once, operators, refund gas) and `PayRouter` (gas limits). Refunds only by operators. `receiveTokens` only from the configured NativeTokenRemote, source blockchain ID, TokenHome and PayRouter | `test_RevertWhen_CallerIsNotRemote`, `test_RevertWhen_WrongSourceChain`, `test_RevertWhen_WrongTokenHome`, `test_RevertWhen_WrongRouter`, `test_RevertWhen_RefundByNonOperator`, `test_RevertWhen_SetPayRouterTwice`, `test_RevertWhen_AdminByNonOwner` |
+| Decimals and rounding | Yes: 6-decimal USDC ↔ 18-decimal native | Accounting in 6 decimals (`amountUsdc6`). In: `msg.value / 1e12`, rejecting non-multiples. Out: always `amountUsdc6 * 1e12`, so bridging back leaves no remainder | `test_Decimals_NativeInIsScaledDownTo6`, `test_Decimals_WithdrawPaysExactly1e12PerUnit`, `test_RevertWhen_ValueNotWholeUsdcUnit`, `test_Refund_BridgesBackToBuyerOnCChain` |
+| Front-running / MEV | Yes: the buyer's signature is visible in the mempool | The EIP-3009 nonce is `payNonce(invoice, seller, amount, L1, remote, book, router)`; a copied signature cannot be pointed at another invoice, seller, amount or destination, only the payee (router) can redeem it, and it works once. Front-running `pay` with the same arguments makes the payment the buyer asked for | `PayRouter.fork.t.sol` (real Fuji USDC): `test_Fork_RevertWhen_SomeoneElseRedeemsSignature`, `test_Fork_RevertWhen_InvoiceOrSellerSwapped`, `test_Fork_RevertWhen_SignatureReplayed`, `test_Fork_RevertWhen_AmountChanged` |
+| First-depositor / share inflation (vaults) | No | No vault or shares | N/A |
+| Business errors inside the bridge call | Yes | `receiveTokens` reverts only on source checks. Unverified buyer, unknown/paid/cancelled invoice, wrong seller and overpayment go to a refund queue, because a revert would send the money to the fallback address without saying whose it is | `test_UnverifiedBuyer_QueuesFullAmount`, `test_PaidInvoice_QueuesRefund`, `test_CancelledInvoice_QueuesRefund`, `test_WrongSeller_QueuesRefund`, `test_UnissuedInvoiceWithZeroSeller_QueuesRefund`, `test_Overpayment_QueuesExcess`, `test_ViaRemote_RevertGoesToFallbackRecipient` |
 
 **Static analysis:** TODO: e.g. `slither .` results, or "Not run".
 
@@ -203,7 +205,7 @@ valid answer; an empty row is not.
 
 | Layer | Technology | Why this choice |
 |---|---|---|
-| Contracts | TODO: e.g. Solidity, Foundry, OpenZeppelin | TODO |
+| Contracts | Solidity 0.8.25 (EVM shanghai), Foundry, OpenZeppelin 5.7.0 | Same compiler and EVM target as icm-contracts v1.0.9, whose ICTT interfaces we implement; shanghai runs on both C-Chain and the L1 |
 | Frontend | TODO | TODO |
 | Backend / indexing | TODO | TODO |
 | Oracles / data | TODO | TODO |
@@ -246,7 +248,14 @@ TODO: run command
 | `DEPLOYER_ADDRESS` | No | Public address of `PRIVATE_KEY`, used by scripts and `cast` checks |
 | TODO | Yes / No | TODO |
 
-**Tests:** TODO: how to run them and what they cover, e.g. `forge test` → every function that moves funds.
+**Tests:** from `contracts/` (after `git submodule update --init --recursive`):
+
+```bash
+forge test                      # unit tests + Fuji fork test (uses FUJI_RPC_URL, falls back to the public RPC)
+forge test --isolate --match-contract ReceiveTokensGasTest -vv   # gas sizing for the ICTT call
+```
+
+They cover every function that moves funds, including the failure paths: `InvoiceBook` (native and ERC-20 rails, refunds, withdraw), `PayRouter` (against the real Fuji USDC in a fork; the ICTT TokenHome is a test mock until it is deployed) and `KycGate`.
 
 ## 12. Project structure
 
