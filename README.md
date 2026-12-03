@@ -122,7 +122,7 @@ starter kits are fine; list them. AI use is unlimited; say how you used it.
 -->
 
 - **First commit of the project:** 2026-12-04 01:41:56 +03:00 (`da0d316`), after kickoff. The three earlier commits are the template's own.
-- **Open-source libraries / starter kits:** [Foundry](https://github.com/foundry-rs/foundry) (`forge init`), [forge-std](https://github.com/foundry-rs/forge-std) v1.17.0, [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) v5.7.0 (Ownable2Step, ReentrancyGuard, SafeERC20, SafeCast). ICTT and Teleporter receiver **interfaces** copied unmodified from [ava-labs/icm-contracts](https://github.com/ava-labs/icm-contracts) `v1.0.9` (`dac6598`) into `contracts/src/vendor/icm-contracts/`, under the Ava Labs Ecosystem License shipped with them (the rest of the repo is MIT).
+- **Open-source libraries / starter kits:** [Foundry](https://github.com/foundry-rs/foundry) (`forge init`), [forge-std](https://github.com/foundry-rs/forge-std) v1.17.0, [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) v5.7.0 (Ownable2Step, ReentrancyGuard, SafeERC20, SafeCast). [ava-labs/icm-contracts](https://github.com/ava-labs/icm-contracts) `v1.0.9` (`dac6598`, its latest release; the repo is now archived) as a submodule: ICTT interfaces for our contracts, and the unmodified `ERC20TokenHome`, `NativeTokenRemote` and `TeleporterRegistry` we deploy. It is under the Ava Labs Ecosystem License (`contracts/lib/icm-contracts/LICENSE`); the rest of this repo is MIT.
 - **How you used AI:** TODO: which tools (e.g. Claude Code with the Avalanche MCP server, Cursor, Codex) and what for (contracts, tests, frontend, docs, debugging).
 
 ---

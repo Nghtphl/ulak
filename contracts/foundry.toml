@@ -4,8 +4,8 @@ out = "out"
 libs = ["lib"]
 test = "test"
 script = "script"
-# 0.8.25 + shanghai: same as ava-labs/icm-contracts v1.0.9 (the vendored ICTT
-# interfaces pin `pragma solidity 0.8.25`). Shanghai runs on both Fuji C-Chain
+# 0.8.25 + shanghai: same as ava-labs/icm-contracts v1.0.9 (its contracts pin
+# `pragma solidity 0.8.25`). Shanghai runs on both Fuji C-Chain
 # and a Subnet-EVM L1 without depending on Cancun opcodes.
 solc_version = "0.8.25"
 evm_version = "shanghai"
@@ -14,16 +14,22 @@ optimizer_runs = 200
 remappings = [
     "forge-std/=lib/forge-std/src/",
     "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
-    "@teleporter/=src/vendor/icm-contracts/teleporter/",
-    "@ictt/=src/vendor/icm-contracts/ictt/",
+    # ava-labs/icm-contracts v1.0.9 (submodule) and the dependency layout it expects
+    "@ictt/=lib/icm-contracts/contracts/ictt/",
+    "@teleporter/=lib/icm-contracts/contracts/teleporter/",
+    "@utilities/=lib/icm-contracts/contracts/utilities/",
+    "@openzeppelin/contracts@5.0.2/=lib/icm-contracts/lib/openzeppelin-contracts-upgradeable/lib/openzeppelin-contracts/contracts/",
+    "@openzeppelin/contracts-upgradeable@5.0.2/=lib/icm-contracts/lib/openzeppelin-contracts-upgradeable/contracts/",
+    "@avalabs/subnet-evm-contracts@1.2.2/=lib/icm-contracts/lib/subnet-evm/contracts/",
 ]
 
 [rpc_endpoints]
 fuji = "${FUJI_RPC_URL}"
+l1 = "${L1_RPC_URL}"
 
 [lint]
-# Vendored upstream files are kept byte-for-byte; tests use literal casts freely.
-ignore = ["src/vendor/**/*.sol", "test/**/*.sol"]
+# Tests use literal casts freely.
+ignore = ["test/**/*.sol"]
 
 [fmt]
 line_length = 100
