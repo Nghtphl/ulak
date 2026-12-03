@@ -197,6 +197,7 @@ valid answer; an empty row is not.
 | Decimals and rounding | Yes: 6-decimal USDC ↔ 18-decimal native | Accounting in 6 decimals (`amountUsdc6`). In: `msg.value / 1e12`, rejecting non-multiples. Out: always `amountUsdc6 * 1e12`, so bridging back leaves no remainder | `test_Decimals_NativeInIsScaledDownTo6`, `test_Decimals_WithdrawPaysExactly1e12PerUnit`, `test_RevertWhen_ValueNotWholeUsdcUnit`, `test_Refund_BridgesBackToBuyerOnCChain` |
 | Front-running / MEV | Yes: the buyer's signature is visible in the mempool | The EIP-3009 nonce is `payNonce(invoice, seller, amount, L1, remote, book, router)`; a copied signature cannot be pointed at another invoice, seller, amount or destination, only the payee (router) can redeem it, and it works once. Front-running `pay` with the same arguments makes the payment the buyer asked for | `PayRouter.fork.t.sol` (real Fuji USDC): `test_Fork_RevertWhen_SomeoneElseRedeemsSignature`, `test_Fork_RevertWhen_InvoiceOrSellerSwapped`, `test_Fork_RevertWhen_SignatureReplayed`, `test_Fork_RevertWhen_AmountChanged` |
 | First-depositor / share inflation (vaults) | No | No vault or shares | N/A |
+| Unbacked minting on the L1 (nativeMinter admin) | Yes | The L1 owner key is Admin of the nativeMinter precompile, so it can enable any address to mint native USDC with no collateral on C-Chain, or mint directly. Only `NativeTokenRemote` should mint. **Proposal:** after `setEnabled(NativeTokenRemote)`, drop the owner's role (`setNone(owner)` on `0x0200…0001`, or move Admin to a multisig) so nobody can mint outside ICTT; if we keep the role for the demo, say so here and in section 13. Status: TODO, decided at ICTT setup | Check on chain: `readAllowList` on `0x0200…0001` for the owner and the remote |
 | Business errors inside the bridge call | Yes | `receiveTokens` reverts only on source checks. Unverified buyer, unknown/paid/cancelled invoice, wrong seller and overpayment go to a refund queue, because a revert would send the money to the fallback address without saying whose it is | `test_UnverifiedBuyer_QueuesFullAmount`, `test_PaidInvoice_QueuesRefund`, `test_CancelledInvoice_QueuesRefund`, `test_WrongSeller_QueuesRefund`, `test_UnissuedInvoiceWithZeroSeller_QueuesRefund`, `test_Overpayment_QueuesExcess`, `test_ViaRemote_RevertGoesToFallbackRecipient` |
 
 **Static analysis:** TODO: e.g. `slither .` results, or "Not run".
@@ -246,6 +247,19 @@ TODO: run command
 | `FUJI_RPC_URL` | Yes | Fuji RPC endpoint |
 | `PRIVATE_KEY` | Only to deploy | Fuji-only deployer key |
 | `DEPLOYER_ADDRESS` | No | Public address of `PRIVATE_KEY`, used by scripts and `cast` checks |
+| `FUJI_C_BLOCKCHAIN_ID_HEX` | For ICTT setup | Fuji C-Chain blockchain ID (bytes32), the ICTT home chain |
+| `FUJI_USDC` | For ICTT setup | Circle USDC on Fuji, the token bridged to the L1 |
+| `FUJI_TELEPORTER_REGISTRY` | For ICTT setup | TeleporterRegistry on Fuji C-Chain |
+| `TELEPORTER_MESSENGER` | For ICTT setup | TeleporterMessenger v1, same address on every chain |
+| `L1_RPC_URL` / `L1_WS_URL` | For L1 steps | Ulak L1 RPC and WebSocket endpoints |
+| `L1_CHAIN_ID` | For L1 steps | Ulak L1 EVM chain ID |
+| `L1_BLOCKCHAIN_ID` / `L1_BLOCKCHAIN_ID_HEX` | For L1 steps | Ulak L1 blockchain ID in cb58 and as bytes32 (used by ICTT and the payment nonce) |
+| `L1_SUBNET_ID` | No | Ulak L1 subnet ID (P-Chain lookups) |
+| `VALIDATOR_MANAGER` | No | Validator Manager contract of the L1 |
+| `L1_OWNER_ADDRESS` / `L1_OWNER_PRIVATE_KEY` | Only if the L1 owner is not the deployer | Precompile admin on the L1 |
+| `TREASURY_ADDRESS` / `TREASURY_PRIVATE_KEY` | Address yes, key only to move treasury funds | L1 fee recipient (RewardManager) and ICTT fallback recipient |
+| `INITIAL_RESERVE_IMBALANCE` | For ICTT setup | Unbacked native supply the remote declares (18 decimals); the home asks for the same amount of USDC as collateral |
+| `TOKEN_HOME` / `L1_TELEPORTER_REGISTRY` / `NATIVE_TOKEN_REMOTE` | Filled in during ICTT setup | Addresses created by `contracts/script/ictt/ictt.sh` |
 | TODO | Yes / No | TODO |
 
 **Tests:** from `contracts/` (after `git submodule update --init --recursive`):
