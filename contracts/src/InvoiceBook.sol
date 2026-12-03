@@ -275,7 +275,8 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
         _applyPayment(invoiceId, seller, buyer, msg.value / SCALE);
     }
 
-    /// @notice ERC-20 rail (C-Chain fallback). Pulls `amountUsdc6` USDC from the PayRouter.
+    /// @notice ERC-20 rail. Kept for the C-Chain fallback plan (decision point K2); no router
+    /// calls it today. Pulls `amountUsdc6` USDC from `payRouter`.
     function payErc20(uint256 invoiceId, address seller, address buyer, uint256 amountUsdc6)
         external
         nonReentrant
