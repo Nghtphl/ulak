@@ -23,7 +23,7 @@ fuji = "${FUJI_RPC_URL}"
 
 [lint]
 # Vendored upstream files are kept byte-for-byte; do not lint them.
-ignore = ["src/vendor/**"]
+ignore = ["src/vendor/**/*.sol"]
 
 [fmt]
 line_length = 100
