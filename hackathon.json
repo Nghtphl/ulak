@@ -4,7 +4,7 @@
   "project": {
     "name": "Ulak",
     "oneLiner": "Alıcı tek bir imza atar, ödemeyi Ulak ulaştırır.",
-    "tracks": ["TODO: trading | lending | payments | infra | rwa | tokenization"]
+    "tracks": ["payments", "infra"]
   },
   "team": [
     { "name": "TODO", "github": "TODO", "role": "TODO" }
