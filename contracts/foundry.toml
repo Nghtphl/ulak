@@ -22,8 +22,8 @@ remappings = [
 fuji = "${FUJI_RPC_URL}"
 
 [lint]
-# Vendored upstream files are kept byte-for-byte; do not lint them.
-ignore = ["src/vendor/**/*.sol"]
+# Vendored upstream files are kept byte-for-byte; tests use literal casts freely.
+ignore = ["src/vendor/**/*.sol", "test/**/*.sol"]
 
 [fmt]
 line_length = 100
