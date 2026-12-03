@@ -289,6 +289,7 @@ TODO: a short tree of the important folders and files, e.g.
 | Feature | Status | Notes |
 |---|---|---|
 | TODO | ✅ Working / 🟡 Partial / 🧪 Mocked / ❌ Not started | TODO |
+| L1 genesis supply vs. ICTT collateral | 🟡 Partial (collateral not added yet) | The Ulak L1 genesis gave the owner 1,000,000 native. 999,995 were sent to `0x000000000000000000000000000000000000dEaD` in L1 tx `0xc18685f45f06514245ddd8096d7a3102a63919dc7d361029eca222108ff02d18` (chain 362699), so they can never be spent. The remaining 5 native will be backed by 5 USDC of collateral on the ICTT home (`INITIAL_RESERVE_IMBALANCE = 5e18`). 0.000053 native of fees from the first L1 tx was burned before the treasury became the fee recipient. |
 
 **Known limitations:** TODO
 
