@@ -23,12 +23,9 @@
 ╚══════════════════════════════════════════════════════════════════════════╝
 -->
 
-> [!IMPORTANT]
-> **Participant?** Fork this repo, build your project in the fork and fill in this README and `hackathon.json`. Full instructions are in [docs/PARTICIPANT_GUIDE.md](docs/PARTICIPANT_GUIDE.md), the rules are in [HACKATHON.md](https://avax-defi-hackathon.vercel.app/HACKATHON.md), and a filled-in example is in [docs/EXAMPLE_README.md](docs/EXAMPLE_README.md). Delete this notice when you start.
+# Ulak
 
-# TODO: Project name
-
-**TODO: One sentence that says what the project does and for whom.**
+**Alıcı tek bir imza atar, ödemeyi Ulak ulaştırır.**
 
 <!-- Optional: a logo or a hero screenshot. Put images in docs/assets/. -->
 <!-- ![Screenshot](docs/assets/hero.png) -->
@@ -246,6 +243,7 @@ TODO: run command
 |---|---|---|
 | `FUJI_RPC_URL` | Yes | Fuji RPC endpoint |
 | `PRIVATE_KEY` | Only to deploy | Fuji-only deployer key |
+| `DEPLOYER_ADDRESS` | No | Public address of `PRIVATE_KEY`, used by scripts and `cast` checks |
 | TODO | Yes / No | TODO |
 
 **Tests:** TODO: how to run them and what they cover, e.g. `forge test` → every function that moves funds.

@@ -2,15 +2,15 @@
   "$schema": "https://avax-defi-hackathon.vercel.app/template/hackathon.schema.json",
   "event": "defi-hackathon-2026-12",
   "project": {
-    "name": "TODO",
-    "oneLiner": "TODO: one sentence, what it does and for whom",
+    "name": "Ulak",
+    "oneLiner": "Alıcı tek bir imza atar, ödemeyi Ulak ulaştırır.",
     "tracks": ["TODO: trading | lending | payments | infra | rwa | tokenization"]
   },
   "team": [
     { "name": "TODO", "github": "TODO", "role": "TODO" }
   ],
   "links": {
-    "repository": "TODO: https://github.com/you/your-fork",
+    "repository": "https://github.com/Nghtphl/ulak",
     "demoVideo": "TODO: public link, 2.5 minutes at most",
     "liveDemo": "TODO: deployed frontend URL (Vercel or similar)",
     "pitchDeck": ""
