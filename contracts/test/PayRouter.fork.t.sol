@@ -53,6 +53,7 @@ contract PayRouterForkTest is Test {
 
     uint256 internal constant INVOICE = 1;
     uint256 internal constant AMOUNT = 7_000_000; // 7 USDC
+    bytes32 internal constant SALT = keccak256("payment-1");
 
     function setUp() public {
         string memory rpc =
@@ -112,7 +113,7 @@ contract PayRouterForkTest is Test {
         view
         returns (bytes32 nonce, uint256 validBefore, bytes memory sig)
     {
-        nonce = router.payNonce(INVOICE, seller, AMOUNT);
+        nonce = router.payNonce(INVOICE, seller, AMOUNT, SALT);
         validBefore = block.timestamp + 1 hours;
         sig = _sign(buyerPk, address(router), AMOUNT, validBefore, nonce);
     }
@@ -131,11 +132,11 @@ contract PayRouterForkTest is Test {
 
         vm.prank(relayer);
         vm.expectRevert(PayRouter.InvoiceNonceMismatch.selector);
-        router.pay(INVOICE + 1, seller, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        router.pay(INVOICE + 1, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
 
         vm.prank(relayer);
         vm.expectRevert(PayRouter.InvoiceNonceMismatch.selector);
-        router.pay(INVOICE, attacker, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        router.pay(INVOICE, attacker, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
 
         assertFalse(USDC.authorizationState(buyer, nonce), "authorization still unused");
     }
@@ -144,11 +145,11 @@ contract PayRouterForkTest is Test {
     function test_Fork_RevertWhen_SignatureReplayed() public {
         (bytes32 nonce, uint256 validBefore, bytes memory sig) = _signedPay();
         vm.prank(relayer);
-        router.pay(INVOICE, seller, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
 
         vm.prank(relayer);
         vm.expectRevert("FiatTokenV2: authorization is used or canceled");
-        router.pay(INVOICE, seller, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
     }
 
     // §1.2 case 4: a correct call emits TokensAndCallSent and leaves no USDC in the router.
@@ -179,7 +180,7 @@ contract PayRouterForkTest is Test {
         emit PayRouter.PaymentSent(INVOICE, buyer, seller, AMOUNT, nonce);
 
         vm.prank(relayer); // the relayer pays gas; the buyer holds no AVAX
-        router.pay(INVOICE, seller, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
 
         assertEq(usdc.balanceOf(address(router)), 0, "router keeps no USDC");
         assertEq(usdc.allowance(address(router), address(home)), 0, "no leftover allowance");
@@ -189,11 +190,40 @@ contract PayRouterForkTest is Test {
         assertTrue(USDC.authorizationState(buyer, nonce));
     }
 
+    /// @dev M-2: with a per-payment salt, the same buyer can pay the same amount on the same
+    /// invoice twice (installments). Without the salt both payments would share one nonce.
+    function test_Fork_SameBuyerSameInvoiceSameAmountTwice() public {
+        uint256 validBefore = block.timestamp + 1 hours;
+        bytes32 salt2 = keccak256("payment-2");
+        bytes32 n1 = router.payNonce(INVOICE, seller, AMOUNT, SALT);
+        bytes32 n2 = router.payNonce(INVOICE, seller, AMOUNT, salt2);
+        assertTrue(n1 != n2);
+        bytes memory sig1 = _sign(buyerPk, address(router), AMOUNT, validBefore, n1);
+        bytes memory sig2 = _sign(buyerPk, address(router), AMOUNT, validBefore, n2);
+
+        vm.startPrank(relayer);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, n1, sig1);
+        router.pay(INVOICE, seller, salt2, buyer, AMOUNT, 0, validBefore, n2, sig2);
+        vm.stopPrank();
+
+        assertEq(IERC20(address(USDC)).balanceOf(address(home)), 2 * AMOUNT);
+        assertEq(home.messageCount(), 2);
+    }
+
+    function test_Fork_RevertWhen_SaltSwapped() public {
+        (bytes32 nonce, uint256 validBefore, bytes memory sig) = _signedPay();
+        vm.prank(relayer);
+        vm.expectRevert(PayRouter.InvoiceNonceMismatch.selector);
+        router.pay(
+            INVOICE, seller, keccak256("other-salt"), buyer, AMOUNT, 0, validBefore, nonce, sig
+        );
+    }
+
     function test_Fork_RevertWhen_AmountChanged() public {
         (bytes32 nonce, uint256 validBefore, bytes memory sig) = _signedPay();
         vm.prank(relayer);
         vm.expectRevert(PayRouter.InvoiceNonceMismatch.selector);
-        router.pay(INVOICE, seller, buyer, AMOUNT + 1, 0, validBefore, nonce, sig);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT + 1, 0, validBefore, nonce, sig);
     }
 
     function test_Fork_RevertWhen_Expired() public {
@@ -201,11 +231,11 @@ contract PayRouterForkTest is Test {
         vm.warp(validBefore + 1);
         vm.prank(relayer);
         vm.expectRevert("FiatTokenV2: authorization is expired");
-        router.pay(INVOICE, seller, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
     }
 
     function test_Fork_RevertWhen_SignedByAnotherKey() public {
-        bytes32 nonce = router.payNonce(INVOICE, seller, AMOUNT);
+        bytes32 nonce = router.payNonce(INVOICE, seller, AMOUNT, SALT);
         uint256 validBefore = block.timestamp + 1 hours;
         bytes memory sig = _sign(
             uint256(keccak256("ulak.fork-test.wrong-key")),
@@ -216,6 +246,6 @@ contract PayRouterForkTest is Test {
         );
         vm.prank(relayer);
         vm.expectRevert("FiatTokenV2: invalid signature");
-        router.pay(INVOICE, seller, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
     }
 }

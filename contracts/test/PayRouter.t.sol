@@ -18,6 +18,7 @@ contract PayRouterTest is Test {
     address internal book = makeAddr("book");
     address internal treasury = makeAddr("treasury");
     address internal seller = makeAddr("seller");
+    bytes32 internal constant SALT = keccak256("salt-1");
 
     function setUp() public {
         router = _deploy(L1_ID, remote, book, 400_000, 200_000);
@@ -47,42 +48,54 @@ contract PayRouterTest is Test {
                 uint256(7),
                 seller,
                 uint256(7_000_000),
+                bytes32("salt"),
                 L1_ID,
                 remote,
                 book,
                 address(router)
             )
         );
-        assertEq(router.payNonce(7, seller, 7_000_000), expected);
+        assertEq(router.payNonce(7, seller, 7_000_000, bytes32("salt")), expected);
     }
 
     function test_PayNonce_BindsEveryField() public {
-        bytes32 n = router.payNonce(1, seller, 7_000_000);
-        assertTrue(n != router.payNonce(2, seller, 7_000_000), "invoice");
-        assertTrue(n != router.payNonce(1, makeAddr("other"), 7_000_000), "seller");
-        assertTrue(n != router.payNonce(1, seller, 7_000_001), "amount");
-        assertTrue(n != _deploy(keccak256("x"), remote, book, 2, 1).payNonce(1, seller, 7e6), "L1");
+        bytes32 n = router.payNonce(1, seller, 7_000_000, SALT);
+        assertTrue(n != router.payNonce(2, seller, 7_000_000, SALT), "invoice");
+        assertTrue(n != router.payNonce(1, makeAddr("other"), 7_000_000, SALT), "seller");
+        assertTrue(n != router.payNonce(1, seller, 7_000_001, SALT), "amount");
+        assertTrue(n != router.payNonce(1, seller, 7_000_000, bytes32("other")), "salt");
         assertTrue(
-            n != _deploy(L1_ID, makeAddr("r2"), book, 2, 1).payNonce(1, seller, 7e6), "remote"
+            n != _deploy(keccak256("x"), remote, book, 2, 1).payNonce(1, seller, 7e6, SALT), "L1"
         );
         assertTrue(
-            n != _deploy(L1_ID, remote, makeAddr("b2"), 2, 1).payNonce(1, seller, 7e6), "book"
+            n != _deploy(L1_ID, makeAddr("r2"), book, 2, 1).payNonce(1, seller, 7e6, SALT), "remote"
+        );
+        assertTrue(
+            n != _deploy(L1_ID, remote, makeAddr("b2"), 2, 1).payNonce(1, seller, 7e6, SALT), "book"
         );
         // Same config, different router address.
         assertTrue(
-            n != _deploy(L1_ID, remote, book, 400_000, 200_000).payNonce(1, seller, 7e6), "router"
+            n != _deploy(L1_ID, remote, book, 400_000, 200_000).payNonce(1, seller, 7e6, SALT),
+            "router"
         );
     }
 
     function test_RevertWhen_NonceMismatch_BeforeTouchingUsdc() public {
         // `usdc` has no code: reaching it would revert differently.
         vm.expectRevert(PayRouter.InvoiceNonceMismatch.selector);
-        router.pay(1, seller, address(1), 7_000_000, 0, type(uint256).max, bytes32("x"), "");
+        router.pay(1, seller, SALT, address(1), 7_000_000, 0, type(uint256).max, bytes32("x"), "");
     }
 
-    function test_RevertWhen_ZeroValue() public {
-        vm.expectRevert(PayRouter.ZeroAmount.selector);
-        router.pay(1, seller, address(1), 0, 0, type(uint256).max, bytes32(0), "");
+    /// @dev L-3: payments below 0.01 USDC are rejected before anything else happens.
+    function test_RevertWhen_BelowMinimumPayment() public {
+        assertEq(router.MIN_PAYMENT_USDC6(), 10_000);
+        vm.expectRevert(PayRouter.BelowMinimumPayment.selector);
+        router.pay(1, seller, SALT, address(1), 0, 0, type(uint256).max, bytes32(0), "");
+        vm.expectRevert(PayRouter.BelowMinimumPayment.selector);
+        router.pay(1, seller, SALT, address(1), 9_999, 0, type(uint256).max, bytes32(0), "");
+        // 10_000 passes the minimum and stops at the nonce check.
+        vm.expectRevert(PayRouter.InvoiceNonceMismatch.selector);
+        router.pay(1, seller, SALT, address(1), 10_000, 0, type(uint256).max, bytes32(0), "");
     }
 
     function test_SetGasLimits() public {

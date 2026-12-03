@@ -14,8 +14,10 @@ import {IFiatTokenV2} from "./interfaces/IFiatTokenV2.sol";
 /// `ReceiveWithAuthorization` (to = this router); anyone (the Ulak relayer) submits it and pays
 /// the C-Chain gas. The router pulls the USDC and bridges it with ICTT `sendAndCall` to
 /// `InvoiceBook` on the Ulak L1, where it arrives as native USDC.
-/// @dev The EIP-3009 nonce is not random: it is `payNonce(invoiceId, seller, value)`, a hash
-/// of the invoice and of every destination address. A signature therefore pays exactly one
+/// @dev The EIP-3009 nonce is not random: it is `payNonce(invoiceId, seller, value, salt)`, a
+/// hash of the invoice and of every destination address. `salt` is chosen by the frontend for
+/// each payment so the same buyer can pay the same amount on the same invoice more than once
+/// (installments); without it the second authorization would reuse a spent nonce. A signature therefore pays exactly one
 /// invoice of one seller through this router to this L1/remote/book; changing any of them
 /// changes the hash and `pay` reverts. Front-running `pay` with the same arguments only makes
 /// the payment the buyer asked for. `seller` cannot be checked here (invoices live on the L1),
@@ -25,6 +27,9 @@ contract PayRouter is Ownable2Step, ReentrancyGuard {
 
     /// @notice Domain tag of the payment nonce. The frontend must hash the same string.
     bytes32 public constant PAY_TAG = keccak256("Ulak.Pay.v1");
+    /// @notice Smallest payment the router accepts: 0.01 USDC (L-3). Keeps dust payments,
+    /// which cost the relayer gas on both chains, out of the flow.
+    uint256 public constant MIN_PAYMENT_USDC6 = 10_000;
 
     IFiatTokenV2 public immutable USDC;
     IERC20TokenTransferrer public immutable TOKEN_HOME;
@@ -52,7 +57,7 @@ contract PayRouter is Ownable2Step, ReentrancyGuard {
 
     error InvalidConfig();
     error InvalidGasLimits();
-    error ZeroAmount();
+    error BelowMinimumPayment();
     error InvoiceNonceMismatch();
 
     constructor(
@@ -81,7 +86,8 @@ contract PayRouter is Ownable2Step, ReentrancyGuard {
     }
 
     /// @notice The EIP-3009 nonce a buyer must sign to pay `amountUsdc6` on `invoiceId`.
-    function payNonce(uint256 invoiceId, address seller, uint256 amountUsdc6)
+    /// @param salt Any value unique per payment (the frontend uses random bytes).
+    function payNonce(uint256 invoiceId, address seller, uint256 amountUsdc6, bytes32 salt)
         public
         view
         returns (bytes32)
@@ -92,6 +98,7 @@ contract PayRouter is Ownable2Step, ReentrancyGuard {
                 invoiceId,
                 seller,
                 amountUsdc6,
+                salt,
                 L1_BLOCKCHAIN_ID,
                 NATIVE_TOKEN_REMOTE,
                 INVOICE_BOOK,
@@ -102,11 +109,13 @@ contract PayRouter is Ownable2Step, ReentrancyGuard {
 
     /// @notice Redeem the buyer's authorization and bridge the USDC to the invoice on the L1.
     /// @param from The buyer (signer). The L1 side refunds to this address on C-Chain.
+    /// @param salt The per-payment salt that went into the signed nonce.
     /// @param value Amount in USDC base units (6 decimals); also part of the nonce.
     /// @param signature Packed (r, s, v) EIP-712 signature over ReceiveWithAuthorization.
     function pay(
         uint256 invoiceId,
         address seller,
+        bytes32 salt,
         address from,
         uint256 value,
         uint256 validAfter,
@@ -114,8 +123,8 @@ contract PayRouter is Ownable2Step, ReentrancyGuard {
         bytes32 nonce,
         bytes calldata signature
     ) external nonReentrant {
-        if (value == 0) revert ZeroAmount();
-        if (nonce != payNonce(invoiceId, seller, value)) revert InvoiceNonceMismatch();
+        if (value < MIN_PAYMENT_USDC6) revert BelowMinimumPayment();
+        if (nonce != payNonce(invoiceId, seller, value, salt)) revert InvoiceNonceMismatch();
 
         // Reverts unless the signature is from `from`, names this router as `to`, is in its
         // validity window and the nonce is unused. The buyer comes from the signature, not
