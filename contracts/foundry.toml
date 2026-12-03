@@ -1,0 +1,36 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+test = "test"
+script = "script"
+# 0.8.25 + shanghai: same as ava-labs/icm-contracts v1.0.9 (the vendored ICTT
+# interfaces pin `pragma solidity 0.8.25`). Shanghai runs on both Fuji C-Chain
+# and a Subnet-EVM L1 without depending on Cancun opcodes.
+solc_version = "0.8.25"
+evm_version = "shanghai"
+optimizer = true
+optimizer_runs = 200
+remappings = [
+    "forge-std/=lib/forge-std/src/",
+    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+    "@teleporter/=src/vendor/icm-contracts/teleporter/",
+    "@ictt/=src/vendor/icm-contracts/ictt/",
+]
+
+[rpc_endpoints]
+fuji = "${FUJI_RPC_URL}"
+
+[lint]
+# Vendored upstream files are kept byte-for-byte; do not lint them.
+ignore = ["src/vendor/**"]
+
+[fmt]
+line_length = 100
+tab_width = 4
+bracket_spacing = false
+int_types = "long"
+quote_style = "double"
+number_underscores = "thousands"
+
+# See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
