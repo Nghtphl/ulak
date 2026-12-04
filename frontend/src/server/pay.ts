@@ -1,0 +1,131 @@
+// POST /api/pay logic, kept free of Next.js so it can be tested with fake clients.
+// Order: validate -> recompute nonce from server config -> time window -> L1 pre-checks ->
+// authorization unused -> simulate PayRouter.pay -> send with the platform key -> return the
+// hash at once (no receipt wait: Vercel time limits).
+import { getAddress, type Address, type Hex, type PublicClient } from "viem";
+import { z } from "zod";
+import { payRouterAbi } from "@/abi/payRouter";
+import { usdcAbi } from "@/abi/external";
+import { MAX_PAYMENT_USDC6, MIN_PAYMENT_USDC6 } from "@/config/contracts";
+import { formatUsdc } from "@/lib/amount";
+import { getInvoice, isVerified } from "@/lib/data";
+import { readableError, revertReason } from "@/lib/errors";
+import { isPayable, remainingUsdc6 } from "@/lib/invoice";
+import { payNonce } from "@/lib/pay";
+
+const uint = z.string().regex(/^\d{1,78}$/, "must be a decimal integer string").transform((s) => BigInt(s));
+const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "must be an address").transform((s) => getAddress(s));
+const bytes32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/, "must be 32 bytes hex").transform((s) => s.toLowerCase() as Hex);
+// 65-byte ECDSA, or longer for ERC-1271 smart wallets; capped at 2 KiB.
+const signature = z.string().regex(/^0x(?:[0-9a-fA-F]{2}){65,2048}$/, "must be a hex signature").transform((s) => s as Hex);
+
+export const payRequestSchema = z.strictObject({
+  invoiceId: uint,
+  seller: address,
+  salt: bytes32,
+  from: address,
+  value: uint,
+  validAfter: uint,
+  validBefore: uint,
+  nonce: bytes32,
+  signature,
+});
+export type PayRequest = z.infer<typeof payRequestSchema>;
+
+/** A signature that expires within this margin is refused: the tx would likely land too late. */
+export const MIN_VALIDITY_MARGIN_S = 30n;
+
+export type PayConfig = {
+  payRouter: Address;
+  invoiceBook: Address;
+  nativeTokenRemote: Address;
+  kycGate: Address;
+  l1BlockchainId: Hex;
+  usdc: Address;
+};
+
+export type PayDeps = {
+  config: PayConfig;
+  nowSeconds: () => bigint;
+  fuji: Pick<PublicClient, "readContract" | "simulateContract">;
+  l1: Pick<PublicClient, "readContract">;
+  /** The platform account (address for simulation; the sender signs). */
+  account: Address;
+  /** Broadcast the simulated request; returns the tx hash. Serialised by the caller. */
+  send: (request: unknown) => Promise<Hex>;
+};
+
+export type PayResult = { status: number; body: { txHash: Hex } | { error: string; code: string } };
+
+const fail = (status: number, code: string, error: string): PayResult => ({ status, body: { error, code } });
+
+export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
+  const parsed = payRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    const i = parsed.error.issues[0];
+    return fail(400, "invalid_request", `${i?.path.join(".") || "body"}: ${i?.message ?? "invalid"}`);
+  }
+  const p = parsed.data;
+  const c = d.config;
+
+  if (p.value < MIN_PAYMENT_USDC6) return fail(400, "below_minimum", `The minimum payment is ${formatUsdc(MIN_PAYMENT_USDC6)} USDC.`);
+  if (p.value > MAX_PAYMENT_USDC6) return fail(400, "above_maximum", `The maximum payment is ${formatUsdc(MAX_PAYMENT_USDC6)} USDC.`);
+
+  const expected = payNonce({
+    invoiceId: p.invoiceId,
+    seller: p.seller,
+    amountUsdc6: p.value,
+    salt: p.salt,
+    l1BlockchainId: c.l1BlockchainId,
+    nativeTokenRemote: c.nativeTokenRemote,
+    invoiceBook: c.invoiceBook,
+    payRouter: c.payRouter,
+  });
+  if (expected !== p.nonce) return fail(400, "nonce_mismatch", "The signed nonce does not match this invoice, seller, amount and salt.");
+
+  const now = d.nowSeconds();
+  if (p.validBefore <= now + MIN_VALIDITY_MARGIN_S) return fail(400, "expired", "The signature has expired or is about to. Sign again.");
+  if (p.validAfter >= now) return fail(400, "not_yet_valid", "The signature is not valid yet (validAfter must be in the past).");
+
+  // L1 pre-checks. Refunds cannot reach C-Chain today, so a payment that would only be queued
+  // for refund is refused here, before the buyer's USDC moves. State can still change between
+  // this read and delivery; the contracts handle that case with a refund.
+  try {
+    const inv = await getInvoice(d.l1, c.invoiceBook, p.invoiceId);
+    if (!isPayable(inv) || inv.seller !== p.seller) return fail(409, "invoice_not_payable", "This invoice is not open for payment, or the seller does not match.");
+    const remaining = remainingUsdc6(inv);
+    if (p.value > remaining) return fail(409, "overpayment", `The amount is more than the open balance (${formatUsdc(remaining)} USDC).`);
+    const [buyerOk, sellerOk] = await Promise.all([isVerified(d.l1, c.kycGate, p.from), isVerified(d.l1, c.kycGate, p.seller)]);
+    if (!buyerOk) return fail(409, "buyer_not_verified", "The paying address is not KYC-verified on Ulak.");
+    if (!sellerOk) return fail(409, "seller_not_verified", "The seller is not KYC-verified on Ulak.");
+  } catch (err) {
+    return fail(503, "l1_unavailable", `Could not read the invoice on the Ulak L1: ${readableError(err)}`);
+  }
+
+  try {
+    const used = await d.fuji.readContract({ address: c.usdc, abi: usdcAbi, functionName: "authorizationState", args: [p.from, p.nonce] });
+    if (used) return fail(409, "authorization_used", "This signature was already used.");
+  } catch (err) {
+    return fail(503, "fuji_unavailable", `Could not reach Fuji: ${readableError(err)}`);
+  }
+
+  let request: unknown;
+  try {
+    const sim = await d.fuji.simulateContract({
+      account: d.account,
+      address: c.payRouter,
+      abi: payRouterAbi,
+      functionName: "pay",
+      args: [p.invoiceId, p.seller, p.salt, p.from, p.value, p.validAfter, p.validBefore, p.nonce, p.signature],
+    });
+    request = sim.request;
+  } catch (err) {
+    return fail(422, revertReason(err) ? "would_revert" : "simulation_failed", readableError(err));
+  }
+
+  try {
+    return { status: 200, body: { txHash: await d.send(request) } };
+  } catch (err) {
+    return fail(502, "send_failed", `The payment could not be sent: ${readableError(err)} Your signature was not used; you can retry.`);
+  }
+}

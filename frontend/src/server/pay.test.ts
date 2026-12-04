@@ -1,0 +1,152 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ContractFunctionExecutionError, ContractFunctionRevertedError, encodeErrorResult, keccak256, toBytes, type Address, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { payRouterAbi } from "@/abi/payRouter";
+import { FUJI_USDC, L1_BLOCKCHAIN_ID } from "@/config/contracts";
+import { buildAuthorization, payNonce, typedData, usdcDomain } from "@/lib/pay";
+import { handlePay, type PayConfig, type PayDeps } from "./pay";
+import { createRateLimiter } from "./rate-limit";
+import { createMutex } from "./mutex";
+
+const config: PayConfig = {
+  payRouter: "0x5555555555555555555555555555555555555555",
+  invoiceBook: "0x3333333333333333333333333333333333333333",
+  nativeTokenRemote: "0x2222222222222222222222222222222222222222",
+  kycGate: "0x1111111111111111111111111111111111111111",
+  l1BlockchainId: L1_BLOCKCHAIN_ID,
+  usdc: FUJI_USDC,
+};
+const SELLER: Address = "0x6666666666666666666666666666666666666666";
+const NOW = 1_800_000_000n;
+const buyer = privateKeyToAccount(keccak256(toBytes("ulak.vectors.test-buyer")));
+const SALT: Hex = "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+async function signedBody(over: { value?: bigint; validBefore?: bigint; invoiceId?: bigint } = {}) {
+  const value = over.value ?? 5_000_000n;
+  const invoiceId = over.invoiceId ?? 42n;
+  const nonce = payNonce({ invoiceId, seller: SELLER, amountUsdc6: value, salt: SALT, ...{ l1BlockchainId: config.l1BlockchainId, nativeTokenRemote: config.nativeTokenRemote, invoiceBook: config.invoiceBook, payRouter: config.payRouter } });
+  const auth = buildAuthorization({ buyer: buyer.address, payRouter: config.payRouter, amountUsdc6: value, nonce, nowSeconds: NOW });
+  if (over.validBefore !== undefined) auth.validBefore = over.validBefore;
+  const signature = await buyer.signTypedData(typedData(usdcDomain("USD Coin", "2", FUJI_USDC), auth));
+  return {
+    invoiceId: invoiceId.toString(), seller: SELLER, salt: SALT, from: buyer.address, value: value.toString(),
+    validAfter: "0", validBefore: auth.validBefore.toString(), nonce, signature,
+  };
+}
+
+type L1State = { status: number; seller: Address; amount: bigint; paid: bigint; buyerKyc: boolean; sellerKyc: boolean };
+
+function deps(o: { l1?: Partial<L1State>; used?: boolean; simulate?: () => Promise<unknown>; send?: () => Promise<Hex> } = {}) {
+  const l1s: L1State = { status: 1, seller: SELLER, amount: 10_000_000n, paid: 0n, buyerKyc: true, sellerKyc: true, ...o.l1 };
+  const simulate = vi.fn(o.simulate ?? (async () => ({ request: { simulated: true } })));
+  const send = vi.fn(o.send ?? (async () => "0x" + "ab".repeat(32) as Hex));
+  const d: PayDeps = {
+    config,
+    nowSeconds: () => NOW,
+    account: "0x06C0647365b8F2Ada40BbF8ca8eE9E66bfDFcad0",
+    fuji: {
+      readContract: (async () => o.used ?? false) as never,
+      simulateContract: simulate as never,
+    },
+    l1: {
+      readContract: (async ({ functionName, args }: { functionName: string; args: unknown[] }) => {
+        if (functionName === "getInvoice") return { seller: l1s.seller, status: l1s.status, createdAt: 1n, amountUsdc6: l1s.amount, paidUsdc6: l1s.paid, ref: "0x" + "00".repeat(32) };
+        if (functionName === "isVerified") return args[0] === SELLER ? l1s.sellerKyc : l1s.buyerKyc;
+        throw new Error(functionName);
+      }) as never,
+    },
+    send,
+  };
+  return { d, simulate, send };
+}
+
+const code = (r: Awaited<ReturnType<typeof handlePay>>) => ("code" in r.body ? r.body.code : "ok");
+
+describe("handlePay", () => {
+  let body: Awaited<ReturnType<typeof signedBody>>;
+  beforeEach(async () => {
+    body = await signedBody();
+  });
+
+  it("valid request: simulates as the platform, sends once, returns the hash", async () => {
+    const { d, simulate, send } = deps();
+    const r = await handlePay(body, d);
+    expect(r).toEqual({ status: 200, body: { txHash: "0x" + "ab".repeat(32) } });
+    expect(simulate).toHaveBeenCalledWith(expect.objectContaining({ account: d.account, address: config.payRouter, functionName: "pay" }));
+    expect(send).toHaveBeenCalledWith({ simulated: true });
+  });
+
+  it("bad nonce (different amount than signed)", async () => {
+    const { d, simulate } = deps();
+    const r = await handlePay({ ...body, value: "6000000" }, d);
+    expect([r.status, code(r)]).toEqual([400, "nonce_mismatch"]);
+    expect(simulate).not.toHaveBeenCalled();
+  });
+
+  it("expired and about-to-expire signatures", async () => {
+    const { d } = deps();
+    expect(code(await handlePay(await signedBody({ validBefore: NOW - 1n }), d))).toBe("expired");
+    expect(code(await handlePay(await signedBody({ validBefore: NOW + 30n }), d))).toBe("expired");
+  });
+
+  it("below 0.01 USDC and above the cap", async () => {
+    const { d } = deps();
+    expect(code(await handlePay(await signedBody({ value: 9_999n }), d))).toBe("below_minimum");
+    expect(code(await handlePay(await signedBody({ value: 10_000_000_001n }), d))).toBe("above_maximum");
+  });
+
+  it("simulation revert becomes a readable error", async () => {
+    const data = encodeErrorResult({ abi: [{ type: "error", name: "Error", inputs: [{ type: "string", name: "m" }] }], errorName: "Error", args: ["FiatTokenV2: invalid signature"] });
+    const err = new ContractFunctionExecutionError(new ContractFunctionRevertedError({ abi: payRouterAbi, data, functionName: "pay" }), { abi: payRouterAbi, functionName: "pay", args: [] });
+    const { d, send } = deps({ simulate: async () => { throw err; } });
+    const r = await handlePay(body, d);
+    expect(r).toEqual({ status: 422, body: { code: "would_revert", error: "The signature is not valid for this payment." } });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("L1 pre-checks refuse what would only be refunded", async () => {
+    expect(code(await handlePay(body, deps({ l1: { status: 3 } }).d))).toBe("invoice_not_payable");
+    expect(code(await handlePay(body, deps({ l1: { status: 0 } }).d))).toBe("invoice_not_payable");
+    expect(code(await handlePay(body, deps({ l1: { seller: config.payRouter } }).d))).toBe("invoice_not_payable");
+    expect(code(await handlePay(body, deps({ l1: { paid: 6_000_000n } }).d))).toBe("overpayment");
+    expect(code(await handlePay(body, deps({ l1: { buyerKyc: false } }).d))).toBe("buyer_not_verified");
+    expect(code(await handlePay(body, deps({ l1: { sellerKyc: false } }).d))).toBe("seller_not_verified");
+  });
+
+  it("used authorization", async () => {
+    expect(code(await handlePay(body, deps({ used: true }).d))).toBe("authorization_used");
+  });
+
+  it("send failure is reported as retryable", async () => {
+    const r = await handlePay(body, deps({ send: async () => { throw new Error("nonce too low"); } }).d);
+    expect(r.status).toBe(502);
+    expect("error" in r.body && r.body.error).toMatch(/retry/);
+  });
+
+  it("schema: rejects extra fields, bad hex and non-objects", async () => {
+    const { d } = deps();
+    expect(code(await handlePay({ ...body, extra: 1 }, d))).toBe("invalid_request");
+    expect(code(await handlePay({ ...body, nonce: "0x12" }, d))).toBe("invalid_request");
+    expect(code(await handlePay({ ...body, value: "-1" }, d))).toBe("invalid_request");
+    expect(code(await handlePay(null, d))).toBe("invalid_request");
+  });
+});
+
+describe("rate limit and mutex", () => {
+  it("allows `limit` per window per key", () => {
+    const rl = createRateLimiter({ limit: 2, windowMs: 1000 });
+    expect([rl.take("a", 0), rl.take("a", 1), rl.take("a", 2), rl.take("b", 2), rl.take("a", 1000)]).toEqual([true, true, false, true, true]);
+  });
+
+  it("runs sends one at a time, even after a failure", async () => {
+    const run = createMutex();
+    const order: string[] = [];
+    const job = (name: string, ms: number, fail = false) => () =>
+      new Promise<string>((res, rej) => setTimeout(() => { order.push(name); fail ? rej(new Error(name)) : res(name); }, ms));
+    const a = run(job("a", 20, true));
+    const b = run(job("b", 1));
+    await expect(a).rejects.toThrow("a");
+    expect(await b).toBe("b");
+    expect(order).toEqual(["a", "b"]);
+  });
+});
