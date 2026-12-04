@@ -107,9 +107,21 @@ contract InvoiceBookTest is Test {
     }
 
     function test_RevertWhen_ZeroAmountInvoice() public {
-        vm.expectRevert(InvoiceBook.ZeroAmount.selector);
+        vm.expectRevert(InvoiceBook.BelowMinimumInvoice.selector);
         vm.prank(seller);
         book.createInvoice(0, bytes32(0));
+    }
+
+    /// @dev N-2: invoices below PayRouter's minimum payment (0.01 USDC) are rejected.
+    function test_RevertWhen_InvoiceBelowMinimum() public {
+        vm.expectRevert(InvoiceBook.BelowMinimumInvoice.selector);
+        vm.prank(seller);
+        book.createInvoice(9_999, bytes32(0));
+
+        vm.prank(seller);
+        uint256 id = book.createInvoice(10_000, bytes32(0));
+        assertEq(book.getInvoice(id).amountUsdc6, 10_000);
+        assertEq(book.MIN_INVOICE_USDC6(), 10_000);
     }
 
     function test_CancelInvoice() public {
@@ -520,7 +532,7 @@ contract InvoiceBookTest is Test {
     /// @dev Money is conserved: every unit that arrives is either credited to the seller or
     /// queued for refund, and the invoice is never paid beyond its total.
     function testFuzz_PaymentsConserveFunds(uint128 total, uint64 a, uint64 b, bool kycB) public {
-        total = uint128(bound(total, 1, 1e15));
+        total = uint128(bound(total, 10_000, 1e15));
         uint256 p1 = bound(a, 1, 1e15);
         uint256 p2 = bound(b, 1, 1e15);
         uint256 id = _invoice(total);

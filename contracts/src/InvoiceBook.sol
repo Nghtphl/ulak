@@ -35,6 +35,9 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
 
     /// @notice 18-decimal native token units per 6-decimal USDC unit.
     uint256 public constant SCALE = 1e12;
+    /// @notice Smallest invoice amount: 0.01 USDC (N-2), the same as PayRouter.MIN_PAYMENT_USDC6,
+    /// so every invoice can be paid in one payment the router accepts.
+    uint256 public constant MIN_INVOICE_USDC6 = 10_000;
 
     enum Rail {
         Native,
@@ -138,6 +141,7 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
     error WrongRail();
     error NotVerified(address account);
     error ZeroAmount();
+    error BelowMinimumInvoice();
     error NotSeller();
     error NotOpen();
     error NotOperator();
@@ -212,7 +216,7 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
     /// @param ref Off-chain invoice reference (e.g. the invoice number), for accounting.
     function createInvoice(uint128 amountUsdc6, bytes32 ref) external returns (uint256 invoiceId) {
         if (!KYC.isVerified(msg.sender)) revert NotVerified(msg.sender);
-        if (amountUsdc6 == 0) revert ZeroAmount();
+        if (amountUsdc6 < MIN_INVOICE_USDC6) revert BelowMinimumInvoice();
         invoiceId = nextInvoiceId++;
         _invoices[invoiceId] = Invoice({
             seller: msg.sender,
