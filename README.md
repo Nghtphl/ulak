@@ -322,7 +322,7 @@ Environment variables are listed in `frontend/.env.example`. Public ones (`NEXT_
 - The USDC EIP-712 domain uses chainId 43113, so the wallet is switched to Fuji before signing. The L1 (362699, native USDC with 18 decimals) is added with `wallet_addEthereumChain` when the wallet does not know it.
 - `/api/pay` checks the invoice on the L1 before it spends the buyer's authorization: Open or Partial, same seller, amount ≤ open balance, buyer and seller KYC-verified. Refunds cannot reach C-Chain yet, so a payment that would only be refunded is refused up front.
 - The rate limit (10 requests per minute per IP) and the send lock for the platform key are in memory, per server instance.
-- The L1 explorer links use `https://build.avax.network/explorer/fuji/362699`; its `/tx/` and `/address/` sub-paths are not verified yet (`src/config/chains.ts`).
+- The L1 explorer links use `https://build.avax.network/explorer/fuji/362699/{tx,address}/…`. The routes exist, but the L1 is not in the Builder Hub chain registry, so a link only resolves for a visitor who added the L1 in Builder Console; others see "Chain Not Found" (`src/config/chains.ts`).
 
 ## 12. Project structure
 

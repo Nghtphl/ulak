@@ -8,13 +8,15 @@ The jury and an agentic judge tool evaluate the project mainly through `README.m
 
 ## Avalanche MCP server
 
-This repo ships MCP configs for the read-only Avalanche MCP server (`https://build.avax.network/api/mcp`): `.mcp.json` (Claude Code), `.cursor/mcp.json` (Cursor), `.vscode/mcp.json` (VS Code). Use it before guessing:
+This repo ships MCP configs for the read-only Avalanche MCP server (`https://build.avax.network/api/mcp`, [docs](https://build.avax.network/docs/tooling/ai-llm/mcp-server)): `.mcp.json` (Claude Code), `.cursor/mcp.json` (Cursor), `.vscode/mcp.json` (VS Code). Use it before guessing:
 
-- `docs_search` / `docs_fetch` for Avalanche docs, academy and integrations
+- `docs_search` / `docs_fetch` / `docs_list_sections` for Avalanche docs, academy, integrations and blog
 - `cli_lookup_command` for Avalanche CLI / Platform CLI commands (L1 creation, validators)
-- `rpc_lookup_method` for RPC methods
-- `blockchain_get_contract_info`, `blockchain_get_native_balance` to check deployments
-- `github_search_code` / `github_get_file` across ava-labs repos (icm-contracts, subnet-evm, avalanche-cli…)
+- `rpc_lookup_method` for RPC methods; `acp_lookup` / `acp_list` for ACPs
+- `onchain_lookup` (address, contract, token, tx, subnet, validator, chain) and `blockchain_get_native_balance` to check deployments
+- `platform_get_*` and `info_get_*` for P-Chain and node state
+
+The docs page also lists `github_search_code` / `github_get_file`, but the live server did not expose them on 2026-12-04 (`tools/list`). For ava-labs source (icm-contracts, subnet-evm, builders-hub…) use `gh api repos/ava-labs/<repo>/contents/<path>`.
 
 It is rate-limited to 60 requests per minute. It never executes anything; deploys and transactions are yours, with the human's OK.
 

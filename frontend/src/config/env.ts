@@ -41,6 +41,11 @@ export const publicEnv = {
   payRouter: optionalAddress(process.env.NEXT_PUBLIC_PAY_ROUTER),
   tokenHome: optionalAddress(process.env.NEXT_PUBLIC_TOKEN_HOME),
   nativeTokenRemote: optionalAddress(process.env.NEXT_PUBLIC_NATIVE_TOKEN_REMOTE),
-  /** Blocks per eth_getLogs request on the L1. Its node limit is not measured yet (README). */
+  /**
+   * Blocks per eth_getLogs request on the L1. subnet-evm's api-max-blocks-per-request defaults to 0
+   * (no limit, Avalanche MCP docs_fetch /docs/nodes/chain-configs/avalanche-l1s/subnet-evm), but the
+   * managed node's own setting is unknown and the chain was too short to measure (head 6 on
+   * 2026-12-04), so stay at a conservative chunk.
+   */
   l1LogsChunk: optionalBigint(process.env.NEXT_PUBLIC_L1_LOGS_CHUNK, 2000n),
 } as const;
