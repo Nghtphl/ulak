@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { hashDomain, hashStruct, hashTypedData, keccak256, toBytes, type Address, type Hex } from "viem";
+import { hashStruct, hashTypedData, keccak256, toBytes, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   PAY_TAG,
@@ -14,6 +14,7 @@ import {
   typedData,
   usdcDomain,
 } from "./pay";
+import { domainSeparatorOf } from "./domain";
 
 type Vectors = {
   inputs: {
@@ -75,19 +76,7 @@ describe("pay vectors (Solidity == TypeScript)", () => {
 
   it("domain separator", () => {
     expect(domain.chainId).toBe(v.domain.chainId);
-    expect(
-      hashDomain({
-        domain,
-        types: {
-          EIP712Domain: [
-            { name: "name", type: "string" },
-            { name: "version", type: "string" },
-            { name: "chainId", type: "uint256" },
-            { name: "verifyingContract", type: "address" },
-          ],
-        },
-      }),
-    ).toBe(v.domainSeparator);
+    expect(domainSeparatorOf(domain)).toBe(v.domainSeparator);
   });
 
   it("struct hash", () => {

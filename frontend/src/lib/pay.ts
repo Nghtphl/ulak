@@ -7,7 +7,6 @@ import {
   toHex,
   type Address,
   type Hex,
-  type TypedDataDomain,
 } from "viem";
 
 export const PAY_TAG = keccak256(toBytes("Ulak.Pay.v1"));
@@ -74,8 +73,15 @@ export const receiveWithAuthorizationTypes = {
   ],
 } as const;
 
+export type UsdcDomain = {
+  name: string;
+  version: string;
+  chainId: number;
+  verifyingContract: Address;
+};
+
 /** EIP-712 domain of the USDC token. name/version must come from the token itself. */
-export function usdcDomain(name: string, version: string, usdc: Address): TypedDataDomain {
+export function usdcDomain(name: string, version: string, usdc: Address): UsdcDomain {
   return { name, version, chainId: FUJI_CHAIN_ID, verifyingContract: usdc };
 }
 
@@ -108,7 +114,7 @@ export function buildAuthorization(args: {
   };
 }
 
-export function typedData(domain: TypedDataDomain, message: Authorization) {
+export function typedData(domain: UsdcDomain, message: Authorization) {
   return {
     domain,
     types: receiveWithAuthorizationTypes,
