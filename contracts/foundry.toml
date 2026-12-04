@@ -25,6 +25,16 @@ remappings = [
     # must resolve to OZ 5.0.2, not to our OZ 5.7.0.
     "lib/icm-contracts/:@openzeppelin/contracts/=lib/icm-contracts/lib/openzeppelin-contracts-upgradeable/lib/openzeppelin-contracts/contracts/",
 ]
+# PayVectors.fork.t.sol writes the cross-language test vectors for the frontend.
+fs_permissions = [{ access = "read-write", path = "./test/vectors" }]
+
+# CI: FOUNDRY_PROFILE=ci forge test
+[profile.ci.fuzz]
+runs = 10000
+
+[profile.ci.invariant]
+runs = 512
+depth = 500
 
 [rpc_endpoints]
 fuji = "${FUJI_RPC_URL}"
