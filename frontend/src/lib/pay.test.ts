@@ -104,7 +104,7 @@ describe("authorization builder", () => {
   it("validAfter 0 and validBefore now + 1h", () => {
     const a = buildAuthorization({
       buyer: i.buyer,
-      payRouter: i.payRouter,
+      payee: i.payRouter,
       amountUsdc6: 1n,
       nonce,
       nowSeconds: 1_000n,
