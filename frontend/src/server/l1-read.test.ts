@@ -179,5 +179,15 @@ describe("/api/l1 read proxy", () => {
     // 10 go at once; the other 4 wait for tokens at 4 per second (about 1 s in total)
     expect(slept.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(900);
   });
+
+  it("keeps the byte count in step when entries are replaced", async () => {
+    const node = fakeNode({ eth_blockNumber: "0x20" });
+    const { reader, advance } = setup(node);
+    await reader.answer(req("eth_blockNumber"));
+    const one = reader.stats().bytes;
+    advance(HEAD_TTL_MS + 1);
+    await reader.answer(req("eth_blockNumber"));
+    expect(reader.stats()).toMatchObject({ cached: 1, bytes: one });
+  });
 });
 

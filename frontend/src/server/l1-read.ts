@@ -32,6 +32,8 @@ export const CHAIN_ID_TTL_MS = 60 * 60_000;
 const MISSING_RECEIPT_TTL_MS = 2_000;
 const MAX_ENTRIES = 2_000;
 const MAX_CACHED_BYTES = 512 * 1024;
+/** Cap on all cached answers together, per instance. */
+const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
 /** While the node refuses, an expired answer is still served for this long. */
 export const STALE_MS = 10 * 60_000;
 const RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000];
@@ -63,7 +65,13 @@ export function createL1Reader(deps: Deps) {
   const doFetch = deps.fetch ?? fetch;
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const cache = new Map<string, { answer: Answer; until: number }>();
+  const cache = new Map<string, { answer: Answer; until: number; bytes: number }>();
+  let totalBytes = 0;
+  const drop = (key: string) => {
+    const e = cache.get(key);
+    if (e) totalBytes -= e.bytes;
+    cache.delete(key);
+  };
   let tokens = BURST;
   let refilledAt = now();
   const inflight = new Map<string, Promise<Answer>>();
@@ -184,10 +192,13 @@ export function createL1Reader(deps: Deps) {
       if ("error" in a && a.error.code === BUSY_CODE && stale) return stale;
       if (req.method === "eth_blockNumber" && "result" in a && isHexNumber(a.result) && BigInt(a.result) > head) head = BigInt(a.result);
       const ms = ttl(req, a);
-      if (ms > 0 && JSON.stringify(a).length <= MAX_CACHED_BYTES) {
-        cache.delete(key);
-        if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value as string);
-        cache.set(key, { answer: a, until: now() + ms });
+      const bytes = ms > 0 ? JSON.stringify(a).length + key.length : 0;
+      if (ms > 0 && bytes <= MAX_CACHED_BYTES) {
+        drop(key);
+        // Oldest first (Map keeps insertion order).
+        while (cache.size > 0 && (cache.size >= MAX_ENTRIES || totalBytes + bytes > MAX_TOTAL_BYTES)) drop(cache.keys().next().value as string);
+        cache.set(key, { answer: a, until: now() + ms, bytes });
+        totalBytes += bytes;
       }
       return a;
     })().finally(() => inflight.delete(key));
@@ -199,7 +210,7 @@ export function createL1Reader(deps: Deps) {
     /** Answers one validated request; the caller adds its id. */
     answer,
     /** For tests. */
-    stats: () => ({ cached: cache.size, inflight: inflight.size, head, upstreamCalls, limitedCalls }),
+    stats: () => ({ cached: cache.size, bytes: totalBytes, inflight: inflight.size, head, upstreamCalls, limitedCalls }),
   };
 }
 
