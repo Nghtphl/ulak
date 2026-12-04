@@ -22,6 +22,19 @@ relayer/run.sh logs     # follow logs
 relayer/run.sh stop     # stop and remove
 ```
 
+## Live status (2026-12-04)
+
+- Relays only messages whose origin sender is `UlakGateway` (`allowed-origin-sender-addresses`,
+  written by `contracts/script/deploy/deploy.sh ow-relayer-config`).
+- Delivered the two demo payments (README §3.2) in 2–4 seconds each: "Created signed message" →
+  "Delivered message to destination chain".
+- `GET /health` (port 8080) returns **503**: its `network-all` check covers every tracked subnet,
+  including the L1's, and the relayer cannot reach the L1 validator (0/100 stake, see below).
+  `relayers-all` is `up`, and C-Chain → L1 delivery does not need the L1 validator, so this does
+  not affect payments. Watch the logs (`relayer/run.sh logs`), not `/health`.
+- Budget: one delivery costs at most 803,092 gas on the L1 (`OneWayDeliveryBudget.fork.t.sol`),
+  about 0.0008 native at the 1 gwei base fee; 0.5 native covers about 600 deliveries.
+
 ## Missed blocks are not processed
 
 `process-missed-blocks` is `false`. On start, icm-relayer v1.8.4 catches up with `eth_getLogs` over

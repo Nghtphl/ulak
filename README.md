@@ -63,19 +63,21 @@ list them if you used them.
 
 **Partner(s) of this event:** Avalanche (main). DT Cloud and Boundless (supporters).
 
-**Did you use the partner's products?** TODO: Yes / No. If no, one line on why.
+**Did you use the partner's products?** Yes.
 
-**What Avalanche does in this product:** TODO: the feature that relies on it.
+**What Avalanche does in this product:** Ulak runs on its own Avalanche L1 whose gas token is USDC. A buyer signs one USDC authorization on Fuji C-Chain; `UlakGateway` locks the USDC there and sends the payment over Avalanche ICM (TeleporterMessenger + Warp) to the L1, where `UlakMinter` mints the same amount of native USDC through the `nativeMinter` precompile and pays the invoice in the same call. The L1's `txAllowList` keeps it permissioned (KYC-approved sellers only) and `rewardManager` sends fees to the treasury.
 
-**What you would lose on another EVM chain:** TODO: one or two concrete points, or "Nothing specific; we chose it because …".
+**What you would lose on another EVM chain:** (1) USDC as the native gas token, minted only against USDC locked on C-Chain: on a generic EVM chain sellers would need a second token for gas. (2) Chain-level permissioning (`txAllowList`) and a fee recipient we control. (3) Native cross-chain messaging between C-Chain and our chain, signed by the Primary Network validators, with no third-party bridge.
 
 | Partner | Product | What it does in your project | How central is it? |
 |---|---|---|---|
-| Avalanche | ICTT (`ERC20TokenHome` on C-Chain → `NativeTokenRemote` on the L1), `sendAndCall` | `PayRouter` bridges each payment with `sendAndCall`; `InvoiceBook` implements `INativeSendAndCallReceiver.receiveTokens` and checks the source chain, TokenHome and router; refunds go back to C-Chain with `NativeTokenRemote.send` | Core |
-| Avalanche | TODO: e.g. C-Chain, own L1, ICM, ICTT, Builder Console, Avalanche MCP | TODO: the feature that relies on it | TODO: Core (the project does not work without it) / Supporting / Minor |
-| TODO | TODO | TODO | TODO |
+| Avalanche | Own L1 (Builder Console, managed node, Fuji) with precompiles `nativeMinter`, `txAllowList`, `rewardManager`, `warp` | USDC is the gas token; only `UlakMinter` mints it, against USDC locked on C-Chain; only allowlisted addresses transact; fees go to the treasury | Core |
+| Avalanche | ICM: TeleporterMessenger v1 + Warp, our own `icm-relayer` v1.8.4 | `UlakGateway.pay` → `sendCrossChainMessage` → relayer → `UlakMinter.receiveTeleporterMessage` (checks messenger, source chain and sender). Live: invoice 1 paid in two messages (§3.2) | Core |
+| Avalanche | C-Chain + Circle USDC (EIP-3009) | The buyer signs one `ReceiveWithAuthorization` and pays no gas; the platform submits it | Core |
+| Avalanche | ICTT (`ERC20TokenHome` → `NativeTokenRemote`, `sendAndCall`) | `PayRouter` and `InvoiceBook`'s native rail are built and tested against the real icm-contracts, but not live: ICTT needs L1 → C-Chain messages, which cannot be relayed from this L1 today (§15). It is the next step once that works | Planned (built, not deployed) |
+| Avalanche | Avalanche MCP server, avalanchego / icm-services source | Addresses, chain IDs, Warp gas and relayer behaviour were read from these, not guessed | Supporting |
 
-**Bonus tasks attempted:** TODO: "L1 bonus" (details in section 3.3), or "None".
+**Bonus tasks attempted:** L1 bonus (details in section 3.3).
 
 ## 3. Onchain deployments
 
@@ -179,22 +181,49 @@ indexer, AI model calls, other protocols.
 
 ```mermaid
 flowchart LR
-    User([User]) --> Frontend[TODO: Frontend]
-    Frontend --> Wallet[TODO: Wallet]
-    Wallet --> Contracts[(TODO: Contracts on Fuji / L1)]
-    Contracts --> Oracle[TODO: Oracle / price feed]
-    Frontend --> Backend[TODO: Backend / indexer, if any]
+    Buyer([Buyer wallet]) -- "1 sign EIP-3009 (no gas)" --> FE[Next.js frontend]
+    FE -- "2 POST /api/pay" --> API["/api/pay (platform key)"]
+    subgraph Fuji["Fuji C-Chain"]
+      GW["UlakGateway<br/>locks USDC"]
+      USDC[(Circle USDC)]
+      TMF[TeleporterMessenger]
+    end
+    API -- "3 pay(...)" --> GW
+    GW -- receiveWithAuthorization --> USDC
+    GW -- sendCrossChainMessage --> TMF
+    TMF -. "4 Warp message, signed by Primary Network validators" .-> R[icm-relayer]
+    subgraph L1["Ulak L1 (362699, gas = USDC)"]
+      TML[TeleporterMessenger]
+      M["UlakMinter"]
+      NM{{nativeMinter precompile}}
+      IB[InvoiceBook]
+      K[KycGate]
+    end
+    R -- "5 receiveCrossChainMessage" --> TML
+    TML --> M
+    M -- mintNativeCoin --> NM
+    M -- "receiveFromMinter{value}" --> IB
+    IB --> K
+    Seller([Seller]) -- "createInvoice / withdraw (txAllowList)" --> IB
 ```
 
 **Components**
 
 | Component | Responsibility | Tech |
 |---|---|---|
-| TODO | TODO | TODO |
+| `UlakGateway` (Fuji) | Redeems the buyer's EIP-3009 signature (nonce bound to invoice, seller, amount, salt, L1, minter, book, gateway), locks the USDC, sends one Teleporter message per payment; holds the collateral for the pre-bridge L1 supply. No owner withdraw: USDC leaves only on a message from an L1 releaser that is not set yet | Solidity, Ownable2Step, ReentrancyGuard |
+| `UlakMinter` (L1) | Accepts a message only from the L1 TeleporterMessenger, from Fuji C-Chain, sent by `UlakGateway`; mints `amount × 1e12` native and passes it to `InvoiceBook` in the same call, so a failed payment mints nothing | Solidity, `nativeMinter` precompile |
+| `InvoiceBook` (L1, `Rail.Minter`) | Invoices, partial payments, seller balances (pull `withdraw` in native USDC), refund queue for overpayments and unverified buyers | Solidity |
+| `KycGate` (L1) | Operator-approved KYC list | Solidity |
+| `icm-relayer` | Relays Fuji → L1 only, and only messages whose origin is `UlakGateway` | Docker, v1.8.4 |
+| Frontend + `/api/pay` | Signing, submission with the platform key, live journey (signed → submitted → relayed → recorded), seller dashboard, ops page with refund queue and proof of backing | Next.js 16, wagmi, viem |
 
-**Key flows:** TODO: walk through the most important transaction end to end, e.g. "When the user deposits, the vault reads the price from X, mints shares and …"
+**Key flows:** The seller creates an invoice on the L1. The buyer opens `/pay/<id>`, enters an amount and signs a USDC `ReceiveWithAuthorization` to `UlakGateway` on Fuji. `/api/pay` recomputes the nonce, checks the invoice and both KYC flags on the L1, simulates and sends `UlakGateway.pay`. The gateway pulls the USDC and sends a Teleporter message `(invoiceId, seller, buyer, amount)` to `UlakMinter`. Our relayer has the Primary Network validators sign it and delivers it to the L1 TeleporterMessenger, which calls `UlakMinter` with `requiredGasLimit = 260,000`. The minter mints the amount and `InvoiceBook` applies it (Partial or Paid); excess or an unverified buyer goes to the refund queue. In the live demo each delivery took 2 to 4 seconds.
 
-**Design decisions:** TODO: the two or three choices that shaped the system and why you made them.
+**Design decisions:**
+- **One way, mint against lock.** L1 → C-Chain messages cannot be relayed from this L1 today (§15), so nothing in the live path needs one: USDC is locked on C-Chain and minted on the L1. The same amount is checked by an invariant test (paid on C-Chain = minted on the L1 + in flight) and on chain (`deploy.sh ow-status`).
+- **No exit and no owner withdraw on the gateway.** The locked USDC can only be released by a message from an L1 contract set once later (`setL1Releaser`); until then `receiveTeleporterMessage` reverts. Refunds and seller payouts stay on the L1.
+- **Business errors never revert the delivery.** Unknown, paid or cancelled invoice, wrong seller, overpayment or an unverified buyer: the minted amount is credited or queued for refund, so every delivered payment is accounted for on the L1. Only source checks (messenger, chain, sender) revert.
 
 ### 8.1 Security and risks
 
@@ -206,18 +235,23 @@ valid answer; an empty row is not.
 
 | Risk | Applies? | How it is handled | Test |
 |---|---|---|---|
-| Reentrancy | Yes: `withdraw` and `refund` send value; `receiveTokens` and `payErc20` take it | `nonReentrant` on every function that moves funds; state is written before the external call (checks-effects-interactions); sellers are paid by pull (`withdraw`), never inside `receiveTokens` | `test_Reentrancy_WithdrawCannotBeReentered`, `test_Reentrancy_ReceiveTokensCannotBeReenteredFromWithdraw` |
+| Reentrancy | Yes: `withdraw` and `refund` send value; `receiveTokens`, `receiveFromMinter` and `payErc20` take it; `UlakGateway` moves USDC | `nonReentrant` on every function that moves funds (`InvoiceBook`, `UlakGateway.pay`, `lockCollateral`, `receiveTeleporterMessage`); state and events before external calls (checks-effects-interactions; Slither's reentrancy detectors are clean); sellers are paid by pull (`withdraw`), never inside a delivery. `UlakMinter` has no `receive()`, so it cannot be sent native coin outside a mint | `test_Reentrancy_WithdrawCannotBeReentered`, `test_Reentrancy_ReceiveTokensCannotBeReenteredFromWithdraw`, `test_Minter_RejectsNativeTransfers` |
 | Oracle manipulation / stale prices | No | No prices are used: USDC is paid and settled as USDC (6 decimals on C-Chain, native 18 decimals on the L1, fixed 1e12 scale) | N/A |
 | Liquidation / insolvency / bad debt | Partly: `InvoiceBook` holds buyers' and sellers' money | No lending. Every unit received is either credited to the invoice's seller or queued for refund; `InvoiceBook` balance is always at least seller credit + pending refunds (exactly equal unless someone force-sends native coin) | `testFuzz_PaymentsConserveFunds`, `_assertSolvent` in `InvoiceBook.t.sol` |
-| Access control (admin, upgrade, pause) | Yes | No upgradeability. `Ownable2Step` owner on `KycGate` (approve accounts), `InvoiceBook` (set router once, operators, refund gas) and `PayRouter` (gas limits). Refunds only by operators. `receiveTokens` only from the configured NativeTokenRemote, source blockchain ID, TokenHome and PayRouter | `test_RevertWhen_CallerIsNotRemote`, `test_RevertWhen_WrongSourceChain`, `test_RevertWhen_WrongTokenHome`, `test_RevertWhen_WrongRouter`, `test_RevertWhen_RefundByNonOperator`, `test_RevertWhen_SetPayRouterTwice`, `test_RevertWhen_AdminByNonOwner` |
+| Access control (admin, upgrade, pause) | Yes | **One-way (live):** `UlakGateway` owner can only add collateral, set `requiredGasLimit` (never below `MIN_REQUIRED_GAS`) and set the L1 releaser once; there is no withdraw, rescue or sweep. `UlakMinter.setGateway` and `InvoiceBook.setMinter` can be called once, non-zero. `receiveFromMinter` only from the minter, only on `Rail.Minter`. **ICTT:** No upgradeability. `Ownable2Step` owner on `KycGate` (approve accounts), `InvoiceBook` (set router once, operators, refund gas) and `PayRouter` (gas limits). Refunds only by operators. `receiveTokens` only from the configured NativeTokenRemote, source blockchain ID, TokenHome and PayRouter | `test_RevertWhen_CallerIsNotRemote`, `test_RevertWhen_WrongSourceChain`, `test_RevertWhen_WrongTokenHome`, `test_RevertWhen_WrongRouter`, `test_RevertWhen_RefundByNonOperator`, `test_RevertWhen_SetPayRouterTwice`, `test_RevertWhen_AdminByNonOwner`; one-way: `test_NoOwnerExitFunctions`, `test_SetRequiredGasLimit_OwnerAndFloor`, `test_SetL1Releaser_OnceOnlyOwnerNonZero`, `test_LockCollateral_OnlyOwnerNonZero`, `UlakMinter.t.sol` (setGateway / setMinter once, only the minter) |
 | Decimals and rounding | Yes: 6-decimal USDC ↔ 18-decimal native | Accounting in 6 decimals (`amountUsdc6`). In: `msg.value / 1e12`, rejecting non-multiples. Out: always `amountUsdc6 * 1e12`, so bridging back leaves no remainder | `test_Decimals_NativeInIsScaledDownTo6`, `test_Decimals_WithdrawPaysExactly1e12PerUnit`, `test_RevertWhen_ValueNotWholeUsdcUnit`, `test_Refund_BridgesBackToBuyerOnCChain` |
-| Front-running / MEV | Yes: the buyer's signature is visible in the mempool | The EIP-3009 nonce is `payNonce(invoice, seller, amount, salt, L1, remote, book, router)` (the salt lets a buyer pay the same amount twice); a copied signature cannot be pointed at another invoice, seller, amount or destination, only the payee (router) can redeem it, and it works once. Front-running `pay` with the same arguments makes the payment the buyer asked for | `PayRouter.fork.t.sol` (real Fuji USDC): `test_Fork_RevertWhen_SomeoneElseRedeemsSignature`, `test_Fork_RevertWhen_InvoiceOrSellerSwapped`, `test_Fork_RevertWhen_SignatureReplayed`, `test_Fork_RevertWhen_AmountChanged` |
+| Front-running / MEV | Yes: the buyer's signature is visible in the mempool | One-way: the nonce is `UlakGateway.payNonce = keccak256(abi.encode(keccak256("Ulak.Pay.oneway.v1"), invoice, seller, amount, salt, L1, UlakMinter, InvoiceBook, gateway))`, redeemable only by the gateway (`receiveWithAuthorization` requires payee = caller); same properties as below. ICTT: the EIP-3009 nonce is `payNonce(invoice, seller, amount, salt, L1, remote, book, router)` (the salt lets a buyer pay the same amount twice); a copied signature cannot be pointed at another invoice, seller, amount or destination, only the payee (router) can redeem it, and it works once. Front-running `pay` with the same arguments makes the payment the buyer asked for | `PayRouter.fork.t.sol` (real Fuji USDC): `test_Fork_RevertWhen_SomeoneElseRedeemsSignature`, `test_Fork_RevertWhen_InvoiceOrSellerSwapped`, `test_Fork_RevertWhen_SignatureReplayed`, `test_Fork_RevertWhen_AmountChanged`; one-way (real Fuji USDC): `test_Pay_NonceBindsEveryField`, `test_PayNonce_BindsDestinations`, `test_Pay_RejectsReuse`, `test_Pay_RejectsWrongSigner`, `test_Pay_RejectsExpired` |
 | First-depositor / share inflation (vaults) | No | No vault or shares | N/A |
-| Trust assumption: `TREASURY_L1` | Yes | `TREASURY_L1` is the ICTT `fallbackRecipient`: if `receiveTokens` reverts (e.g. out of gas), the remote sends the payment there with `sendValue`. It must be an EOA (or a contract that accepts native coin), otherwise the delivery reverts and the message has to be retried. It is a platform EOA on the txAllowList; such payments are matched by hand from `CallFailed` and the source tx and refunded | Deployment check: no code at `TREASURY_ADDRESS` |
-| Unbacked minting on the L1 (nativeMinter admin) | Yes | The L1 owner key is Admin of the nativeMinter precompile, so it can enable any address to mint native USDC with no collateral on C-Chain, or mint directly. Only `NativeTokenRemote` should mint. **Proposal:** after `setEnabled(NativeTokenRemote)`, drop the owner's role (`setNone(owner)` on `0x0200…0001`, or move Admin to a multisig) so nobody can mint outside ICTT; if we keep the role for the demo, say so here and in section 13. Status: TODO, decided at ICTT setup | Check on chain: `readAllowList` on `0x0200…0001` for the owner and the remote |
+| Trust assumption: `TREASURY_L1` | ICTT only (not live) | `TREASURY_L1` is the ICTT `fallbackRecipient`: if `receiveTokens` reverts (e.g. out of gas), the remote sends the payment there with `sendValue`. It must be an EOA (or a contract that accepts native coin), otherwise the delivery reverts and the message has to be retried. It is a platform EOA on the txAllowList; such payments are matched by hand from `CallFailed` and the source tx and refunded | Deployment check: no code at `TREASURY_ADDRESS` |
+| Unbacked minting on the L1 (nativeMinter admin) | Yes | Only `UlakMinter` is Enabled on `0x0200…0001` (L1 tx `0x95811eea…`), and it mints only what a verified message from `UlakGateway` carries. The L1 owner (deployer) is still **Admin** of the precompile: it could enable another minter or mint directly with no USDC locked. Command to remove it, prepared and **not run**: `contracts/script/deploy/deploy.sh ow-demote-cmd`. It is permanent: the owner is the only admin since genesis, so afterwards nobody could disable or replace the minter without a network upgrade. **Status: decision pending** (remove now, or keep for the demo and remove before judging); recorded here and in §13 once taken | On chain: `deploy.sh ow-status` prints both roles; `ow-collateral` / the ops page show locked ≥ supply |
+| Cross-chain message spoofing | Yes: anyone can send a Teleporter message to `UlakMinter` | `UlakMinter.receiveTeleporterMessage` requires `msg.sender` = the L1 TeleporterMessenger, source = Fuji C-Chain, origin = `UlakGateway` (set once). The relayer config also relays only messages whose origin is the gateway. `UlakGateway.receiveTeleporterMessage` reverts until an L1 releaser is set, then checks messenger, source = the L1 and origin = releaser | `test_Receive_RejectsWrongMessenger`, `test_Receive_RejectsWrongChain`, `test_Receive_RejectsWrongOriginSender`, `test_Receive_RejectsWhileGatewayUnset`, `test_E2E_ForeignSenderCannotMint`, `test_Release_SourceChecks`, `test_Release_ClosedWhileReleaserUnset` |
+| Bridge solvency (L1 supply vs. USDC locked) | Yes | Every native unit on the L1 is backed by USDC in `UlakGateway`: payments are minted 1:1 (6 → 18 decimals) only after the USDC is locked; the supply that existed before the bridge (genesis 1,000,000 − 999,995 sent to `0x…dEaD` − fees burnt at `0x0100…0`) is covered by 4.999947 USDC of collateral, rounded up. Live after the demo: 5,999,947 usdc6 locked ≥ 5,999,946,704,999,946,705 wei supply | Invariants (`OneWay.invariant.t.sol`, 128,000 calls each): paid = minted + in flight, gateway USDC = accounted locked ≥ minted, book balance = seller credit + pending refunds, refund never sent. On chain: `deploy.sh ow-collateral` |
+| Delivery out of gas | Yes | `requiredGasLimit` ≥ `MIN_REQUIRED_GAS` = 260,000: the worst `UlakMinter` path measured with `--isolate` (first delivery with an overpayment: 167,611 + 31,756 for the mint precompile = 199,367) + 30%; 63/64 of 260,000 = 255,937 still covers it. If a delivery still fails, Teleporter stores the message as failed (nothing minted, the mint is undone with the call) and **anyone** can run `retryMessageExecution` on the L1 with more gas | `OneWayGas.t.sol` (`test_Gas_MinRequiredGas`, `test_MinRequiredGasDeliversWorstCase`), `test_E2E_OutOfGasDeliveryIsRetried`, `test_E2E_FailedBeforeMintPermissionIsRetried` |
+| Refunds on the one-way bridge | Yes | Nothing travels back to C-Chain, so `InvoiceBook.refund` reverts with `RefundBridgeUnavailable` on `Rail.Minter` and the refund stays queued with its native backing on the L1 (nothing is burnt). The UI says "Queued: returns when the C-Chain exit opens." | `test_Book_RefundRevertsOnMinterRailAndQueueStays`, `invariant_RefundAlwaysReverts` |
+| Relayer liveness | Yes | One relayer (ours). It starts from the chain head (`process-missed-blocks: false`, see relayer/README.md), so a message sent while it is down must be delivered by hand; the payment is safe meanwhile (USDC locked, message stored on Fuji). One delivery costs at most 803,092 gas on the L1 (measured against the real L1 Teleporter predeploy), so its 0.5 native covers about 600 deliveries | `OneWayDeliveryBudget.fork.t.sol` |
 | Business errors inside the bridge call | Yes | `receiveTokens` reverts only on source checks. Unverified buyer, unknown/paid/cancelled invoice, wrong seller and overpayment go to a refund queue, because a revert would send the money to the fallback address without saying whose it is | `test_UnverifiedBuyer_QueuesFullAmount`, `test_PaidInvoice_QueuesRefund`, `test_CancelledInvoice_QueuesRefund`, `test_WrongSeller_QueuesRefund`, `test_UnissuedInvoiceWithZeroSeller_QueuesRefund`, `test_Overpayment_QueuesExcess`, `test_ViaRemote_RevertGoesToFallbackRecipient` |
 
-**Static analysis:** Slither 0.11.4 (`slither . --filter-paths 'lib/|test/'` from `contracts/`, 100 detectors): 14 results, all informational. 1 fixed: `PayRouterSet` now indexes its address (`unindexed-event-address`). 13 kept on purpose: `naming-convention` on immutables written in UPPER_CASE (`USDC`, `TOKEN_HOME`, `KYC`, ...) and on `IFiatTokenV2.DOMAIN_SEPARATOR()`, whose name is fixed by EIP-2612/EIP-3009. No medium or high results.
+**Static analysis:** Slither 0.11.4 (`slither . --filter-paths 'lib/|test/'` from `contracts/`, 100 detectors, 29 contracts): 21 results, all `naming-convention` and kept on purpose: immutables written in UPPER_CASE (`USDC`, `TELEPORTER`, `ULAK_MINTER`, ...) and `IFiatTokenV2.DOMAIN_SEPARATOR()`, whose name is fixed by EIP-2612/EIP-3009. Fixed along the way: `PayRouterSet` now indexes its address (`unindexed-event-address`); `reentrancy-benign` in `UlakGateway.pay` and `reentrancy-events` in `UlakMinter` (state and event moved before the external calls). No medium or high results.
 
 ## 9. Tech stack
 
@@ -276,15 +310,36 @@ cd frontend && npm ci && cp .env.example .env.local && npm run dev   # http://lo
 | `L1_OWNER_ADDRESS` / `L1_OWNER_PRIVATE_KEY` | Only if the L1 owner is not the deployer | Precompile admin on the L1 |
 | `TREASURY_ADDRESS` / `TREASURY_PRIVATE_KEY` | Address yes, key only to move treasury funds | L1 fee recipient (RewardManager) and ICTT fallback recipient |
 | `RELAYER_ADDRESS` / `RELAYER_PRIVATE_KEY` | For the ICM relayer | Key used only by our icm-relayer (`relayer/run.sh` passes it as `ACCOUNT_PRIVATE_KEY`); funded with native coin on the L1 (txAllowList Enabled) and AVAX on Fuji |
-| `PLATFORM_ADDRESS` / `PLATFORM_PRIVATE_KEY` | For gasless payments | Fuji-only key that submits `PayRouter.pay` for buyers; holds a small AVAX balance; lives in Vercel as a secret env var. One `pay` is about 351,000 gas (`PayRouterGasForkTest`) |
+| `PLATFORM_ADDRESS` / `PLATFORM_PRIVATE_KEY` | For gasless payments | Fuji-only key that submits `pay` for buyers (`UlakGateway` in oneway, `PayRouter` in ictt); holds a small AVAX balance; lives in Vercel as a secret env var. One `PayRouter.pay` is about 351,000 gas (`PayRouterGasForkTest`) |
 | `INITIAL_RESERVE_IMBALANCE` | For ICTT setup | Unbacked native supply the remote declares (18 decimals); the home asks for the same amount of USDC as collateral |
 | `TOKEN_HOME` / `L1_TELEPORTER_REGISTRY` / `NATIVE_TOKEN_REMOTE` | Filled in during ICTT setup | Addresses created by `contracts/script/ictt/ictt.sh` |
-| `KYC_GATE` / `INVOICE_BOOK` / `PAY_ROUTER` | Filled in during deploy | Addresses created by `contracts/script/deploy/deploy.sh` |
-| `BRIDGE_MODE` | No (default `ictt`) | `ictt`: two-way relaying, the refund operator is set. `oneway`: only Fuji → L1 is relayed, no operator, refunds stay queued |
+| `KYC_GATE` / `INVOICE_BOOK` / `ULAK_MINTER` / `ULAK_GATEWAY` / `PAY_ROUTER` | Filled in during deploy | Addresses created by `contracts/script/deploy/deploy.sh` (`PAY_ROUTER` only for ictt) |
+| `BRIDGE_MODE` | Yes for one-way steps (`oneway` is live) | `oneway`: `UlakGateway` → `UlakMinter`, only Fuji → L1 is relayed, refunds stay queued. `ictt`: PayRouter + ICTT, two-way relaying, refund operator set |
+| `ONEWAY_REQUIRED_GAS` | No (default 260,000) | Teleporter gas for a `UlakMinter` delivery; the gateway refuses less than `MIN_REQUIRED_GAS` |
+| `TEST_SELLER_*` / `TEST_BUYER_*` | Only for the live demo | Testnet-only accounts used for the demo payment in §3.2 |
 | `OPERATOR_ADDRESS` | No (default the L1 owner) | Address allowed to send queued refunds; must be on the L1 txAllowList |
 | `KYC_VERIFIED` | For `deploy.sh kyc-batch` | Comma-separated addresses to mark verified in `KycGate` |
 | `REFUND_REQUIRED_GAS` | No (default 250,000) | Teleporter gas for a refund delivered on C-Chain |
-| `ROUTESCAN_API_KEY` | For `deploy.sh verify` | Key for source verification on testnet.snowtrace.io |
+| `ROUTESCAN_API_KEY` | No (default `verifyContract`) | Routescan needs no key; its Foundry guide passes the literal `verifyContract` |
+
+**Deploy the one-way bridge** (what runs live; every step is a dry run unless `--broadcast` is added; copy each new address into `.env` before the next step):
+
+```bash
+cd contracts
+script/deploy/deploy.sh kyc            # L1: KycGate                       -> KYC_GATE
+script/deploy/deploy.sh ow-book        # L1: InvoiceBook (Rail.Minter)     -> INVOICE_BOOK
+script/deploy/deploy.sh ow-minter      # L1: UlakMinter                    -> ULAK_MINTER
+script/deploy/deploy.sh ow-set-minter  # L1: InvoiceBook.setMinter (once)
+script/deploy/deploy.sh ow-mint-enable # L1: nativeMinter.setEnabled(UlakMinter), only from role None
+script/deploy/deploy.sh ow-gateway     # Fuji: UlakGateway (minter and book as immutables) -> ULAK_GATEWAY
+script/deploy/deploy.sh ow-set-gateway # L1: UlakMinter.setGateway (once)
+script/ops/access.sh grant <seller>    # KYC + txAllowList; buyers need only KYC
+script/deploy/deploy.sh ow-collateral  # Fuji: lock USDC for the L1 supply that is not backed yet (prints every term)
+script/deploy/deploy.sh ow-relayer-config && relayer/run.sh   # relay only messages from the gateway
+script/deploy/deploy.sh ow-verify      # Routescan source verification of UlakGateway
+script/deploy/deploy.sh ow-l1-bytecode # L1 contracts: on-chain code == local anvil deploy of the same source
+script/deploy/deploy.sh ow-status      # read-only: wiring, roles, locked vs. minted, relayer balance
+```
 
 **Tests:** from `contracts/` (after `git submodule update --init --recursive`):
 
@@ -294,7 +349,15 @@ forge test --isolate --match-contract 'ReceiveTokensGasTest|RemoteDeliveryGasTes
 forge test --isolate --match-contract PayRouterGasForkTest -vv   # gas of one PayRouter.pay on Fuji (real ERC20TokenHome + Teleporter)
 FOUNDRY_PROFILE=ci forge test   # fuzz 10,000 runs, invariants 512 runs x depth 500 (about 2 minutes)
 forge coverage --report summary --no-match-coverage '(test|script|lib)/' --no-match-test 'test_Gas_'
+forge test --isolate --match-contract OneWayGasTest -vv                 # MIN_REQUIRED_GAS: worst UlakMinter path 199,367 + 30% -> 260,000
+forge test --isolate --match-contract OneWayDeliveryBudgetForkTest -vv  # relayer cost per L1 delivery (forks the live L1; needs L1_RPC_URL)
 ```
+
+**One-way bridge tests** (153 tests in total pass with `L1_RPC_URL` set; `src/` coverage 100%):
+- `UlakGateway.fork.t.sol` (19): real Fuji USDC and real Fuji TeleporterMessenger; the `SendCrossChainMessage` fields, USDC locked, nonce binding, salt, expiry, wrong signer, reuse, a Teleporter revert leaves the authorization unspent, collateral, no owner exit, release only from the L1 releaser.
+- `OneWayIntegration.fork.t.sol` (7): two real TeleporterMessengers end to end: partial, full and over-payment, unverified buyer, a foreign sender, and two failed deliveries completed with `retryMessageExecution`.
+- `UlakMinter.t.sol` (21), `OneWay.invariant.t.sol` (4 invariants), `OneWayGas.t.sol` (3), `OneWayVectors.fork.t.sol` (writes `test/vectors/oneway-vectors.json`, which `frontend/src/lib/pay.oneway.test.ts` reproduces).
+- **Mocked in the tests:** the Warp precompile (`test/mocks/MockWarp.sol`; a fork has no precompiles, they are native code in avalanchego) and the nativeMinter precompile. The live demo in §3.2 uses the real ones.
 
 They cover every function that moves funds, including the failure paths: `InvoiceBook` (native rail; the ERC-20 rail is kept for the C-Chain fallback plan and has no router today; refunds, withdraw), `PayRouter` (against the real Fuji USDC in a fork) and `KycGate`. Line, statement, branch and function coverage of `src/` is 100%. On top of the unit tests:
 
@@ -323,11 +386,12 @@ Environment variables are listed in `frontend/.env.example`. Public ones (`NEXT_
 |---|---|---|
 | `NEXT_PUBLIC_FUJI_RPC_URL` | No (default public Fuji RPC) | Reads on C-Chain (receipts, USDC domain and balance) |
 | `NEXT_PUBLIC_L1_RPC_URL` | Yes for L1 views | Ulak L1 RPC; its path holds only the public blockchain ID |
-| `NEXT_PUBLIC_BRIDGE_MODE` | No (default `ictt`) | `oneway` shows refunds as queued instead of "on the way back" |
-| `NEXT_PUBLIC_KYC_GATE` / `NEXT_PUBLIC_INVOICE_BOOK` / `NEXT_PUBLIC_PAY_ROUTER` / `NEXT_PUBLIC_TOKEN_HOME` / `NEXT_PUBLIC_NATIVE_TOKEN_REMOTE` | After deploy | Contract addresses; empty means the page shows "Not deployed yet" |
+| `NEXT_PUBLIC_BRIDGE_MODE` | Yes (`oneway` is live) | `oneway`: pays through `UlakGateway`, refunds show as queued, the ops page shows the proof of backing. `ictt`: PayRouter |
+| `NEXT_PUBLIC_KYC_GATE` / `NEXT_PUBLIC_INVOICE_BOOK` / `NEXT_PUBLIC_ULAK_GATEWAY` / `NEXT_PUBLIC_ULAK_MINTER` | After deploy | Contract addresses (live values in `frontend/.env.example`); empty means the page shows "Not deployed yet" |
+| `NEXT_PUBLIC_PAY_ROUTER` / `NEXT_PUBLIC_TOKEN_HOME` / `NEXT_PUBLIC_NATIVE_TOKEN_REMOTE` | ictt only | Not deployed |
 | `NEXT_PUBLIC_INVOICE_BOOK_DEPLOY_BLOCK` | After deploy | First L1 block scanned for invoice events |
 | `NEXT_PUBLIC_L1_LOGS_CHUNK` | No (default 2,000) | Blocks per `eth_getLogs` request on the L1 |
-| `PLATFORM_PRIVATE_KEY` | For `/api/pay` | Server-only, Fuji-only key that sends `PayRouter.pay`; mark it Sensitive on Vercel |
+| `PLATFORM_PRIVATE_KEY` | For `/api/pay` | Server-only, Fuji-only key that sends `pay` to the configured contract; mark it Sensitive on Vercel |
 | `FUJI_RPC_URL` / `L1_RPC_URL` | No | Server-side RPC overrides for `/api/pay` |
 
 **Vercel:** import the repo, set **Root Directory = `frontend`**, framework Next.js, and add the variables above. `/api/pay` returns the transaction hash as soon as it is broadcast (no receipt wait); the browser follows the receipt and the L1 delivery itself.
@@ -357,12 +421,27 @@ TODO: a short tree of the important folders and files, e.g.
 
 | Feature | Status | Notes |
 |---|---|---|
-| TODO | ✅ Working / 🟡 Partial / 🧪 Mocked / ❌ Not started | TODO |
-| L1 genesis supply vs. ICTT collateral | 🟡 Partial (collateral not added yet) | The Ulak L1 genesis gave the owner 1,000,000 native. 999,995 were sent to `0x000000000000000000000000000000000000dEaD` in L1 tx `0xc18685f45f06514245ddd8096d7a3102a63919dc7d361029eca222108ff02d18` (chain 362699), so they can never be spent. The remaining 5 native will be backed by 5 USDC of collateral on the ICTT home (`INITIAL_RESERVE_IMBALANCE = 5e18`). 0.000053 native of fees from the first L1 tx was burned before the treasury became the fee recipient. |
+| Invoice → buyer signs once → USDC locked on C-Chain → paid on the L1 | ✅ Working, live | Invoice 1 (1.00 USDC) paid 0.60 + 0.40 on 2026-12-04; each relayer delivery took 2–4 s (§3.2) |
+| Gasless payment for the buyer (EIP-3009, platform submits) | ✅ Working | One USDC signature on Fuji; `/api/pay` checks the invoice and KYC on the L1 before it spends it |
+| C-Chain → L1 bridge (`UlakGateway` → ICM → `UlakMinter` → `InvoiceBook`) | ✅ Working, live | Our `icm-relayer`, Fuji → L1 only, only messages from the gateway. Signed by the Primary Network validators (`requirePrimaryNetworkSigners: true`) |
+| USDC as the L1 gas token, fully backed | ✅ Working | Genesis left 5 native spendable (999,995 of 1,000,000 sent to `0x…dEaD` in L1 tx `0xc18685f45f06514245ddd8096d7a3102a63919dc7d361029eca222108ff02d18`, 0.000053 burnt as fees before the treasury became the fee recipient). 4.999947 USDC of collateral locked in `UlakGateway` (Fuji tx `0x24bf9cae…`, rounded up); every later unit is minted against a payment. Ops page and `deploy.sh ow-status` show locked ≥ supply |
+| Partial payments, overpayment and unverified-buyer refunds queued, seller payout | ✅ Working | Seller withdraws native USDC on the L1 ("Paid out on Ulak L1.") |
+| KYC provider | 🧪 Mocked | KYC is approved manually by the operator on testnet (`KycGate.setVerified`, `ops/access.sh`) |
+| Refunds and seller cash-out back to C-Chain | ❌ Not available (known constraint, not a mock) | No L1 → C-Chain path today (§15). Refunds stay queued on the L1 with their backing; `InvoiceBook.refund` reverts `RefundBridgeUnavailable`; the UI says "Queued: returns when the C-Chain exit opens." `UlakGateway` releases USDC only on a message from an L1 releaser, which is not set |
+| ICTT rail (`PayRouter`, `InvoiceBook` native rail, `ictt.sh`) | 🟡 Built and tested, not deployed | Needs L1 → C-Chain relaying for `registerWithHome` and refunds; kept for the roadmap |
+| Failed delivery (out of gas, minter not enabled) | ✅ Handled | Teleporter stores it as failed and anyone can run `retryMessageExecution` on the L1; tested in `OneWayIntegration.fork.t.sol`, never needed live |
+| Warp precompile | 🧪 Mocked in fork tests only | `MockWarp` stands in for the precompile in Foundry (a fork has no precompiles); the live demo used the real Warp |
+| nativeMinter admin | 🟡 Decision pending | The deployer is still Admin and could mint without backing; the remove command is prepared (§8.1) |
+| Relayer health endpoint | 🟡 Reports down | `/health` returns 503 because `network-all` also tracks the L1 subnet, whose validator the relayer cannot reach (0/100 stake). `relayers-all` is up and deliveries are not affected: C-Chain messages are signed by the Primary Network |
+| L1 explorer and source verification | 🟡 Partial | Builder Hub explorer pages open only for visitors who added the L1; no verifier for the L1, so `deploy.sh ow-l1-bytecode` compares the on-chain code with the source |
+| L1 validator uptime | 🟡 Needs a top-up | One managed validator; its P-Chain balance (223,192,192 nAVAX at 512 nAVAX/s on 2026-12-04) lasts until about 2026-12-09 |
 
-**Known limitations:** TODO
+**Known limitations:** Money moves one way: payments in, payouts on the L1. A buyer's refund and a seller's cash-out to C-Chain wait until an L1 → C-Chain path exists. One validator and one relayer (ours); a message sent while the relayer is down has to be delivered by hand. KYC is a manual list. The deployer can still mint on the L1 until the nativeMinter admin role is removed.
 
-**Next steps:** TODO: what you would build in the next 3 months, and what you need for it.
+**Next steps (roadmap):**
+1. **Open the C-Chain exit.** Run our own L1 validator with a reachable staking port (or use the Builder Console managed relayer once [ava-labs/builders-hub#4761](https://github.com/ava-labs/builders-hub/issues/4761) is fixed), so L1 → C-Chain messages can be signed and relayed.
+2. **Then the originally planned ICTT rail:** `ERC20TokenHome` on C-Chain → `NativeTokenRemote` on the L1 with `sendAndCall` (`PayRouter`, `InvoiceBook` native rail, `contracts/script/ictt/ictt.sh` and its checklist are built and tested), with refunds back to the buyer's C-Chain USDC. Alternatively keep the gateway and add the L1 releaser contract (`UlakGateway.setL1Releaser`) that burns native USDC and releases the locked USDC on C-Chain.
+3. Remove the nativeMinter admin (or move it to a multisig), add validators, and replace the manual KYC with a provider.
 
 ## 14. Team
 
@@ -374,14 +453,18 @@ TODO: a short tree of the important folders and files, e.g.
 
 ## 15. Anything else
 
-<!--
-Free space. Anything the jury should know that did not fit above: user
-interviews, research, market size, extra demos, lessons learned, answers to
-the questions judges usually ask (HACKATHON.md, Procedure step 6). Use
-whatever format you like, or delete the section.
--->
+### For the jury: what we hit, and why the live path is one-way
 
-TODO: or delete this section.
+**The plan** was Avalanche ICTT: `ERC20TokenHome` (USDC) on Fuji C-Chain → `NativeTokenRemote` on our L1, so that USDC becomes the L1's gas token, with `sendAndCall` paying the invoice and refunds going back to the buyer's C-Chain USDC. ICTT needs messages in **both** directions: the remote must first `registerWithHome` (an L1 → C-Chain message), and refunds travel L1 → C-Chain.
+
+**What we hit, in order (2026-12-04):**
+1. **Our relayer crash-looped on start.** icm-relayer v1.8.4 catches up missed blocks with `eth_getLogs` over 200 blocks, and the public Fuji RPC allows at most 100. It restarted 752 times and got our IP rate-limited by Cloudflare (1015). Fixed with `process-missed-blocks: false` (relayer/README.md).
+2. **L1 → C-Chain messages cannot be signed.** A message from the L1 needs BLS signatures from the L1's validators. Our only validator is a Builder Console managed node: its staking port is not reachable, it is not in the Fuji API node's `info.peers`, and the managed-nodes info API answers with a Cloudflare HTML page. The relayer connects to 0 of 100 stake.
+3. **The other ways to get those signatures failed too:** the Warp API on the managed RPC answers `-32601` (method not found); the Glacier signature aggregation API returned HTTP 500 for every message; the Builder Console managed testnet relayer fails with `Unexpected token '<', "<!DOCTYPE "... is not valid JSON` (open issue [ava-labs/builders-hub#4761](https://github.com/ava-labs/builders-hub/issues/4761)).
+
+**Why one-way works:** the L1's Warp config has `requirePrimaryNetworkSigners: true`, so a message **from** C-Chain is signed by the Fuji Primary Network validators, which the relayer reaches (icm-relayer `relayer/application_relayer.go`, signing subnet selection). So we kept the direction that works and dropped the need for the other one: `UlakGateway` locks the USDC on C-Chain, `UlakMinter` mints the same amount on the L1 with the `nativeMinter` precompile and pays the invoice. Before deploying we checked this in source, measured the worst delivery gas and the relayer's budget, and then proved it live (§3.2).
+
+**What we kept:** the ICTT contracts, tests and scripts are in the repo unchanged (`PayRouter`, `InvoiceBook` native rail, `contracts/script/ictt/`), and `UlakGateway` already has the release hook for an L1 contract. When L1 → C-Chain relaying works, the roadmap in §13 turns the exit on.
 
 ## 16. License
 
