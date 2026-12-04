@@ -47,6 +47,10 @@ contract MockWarp {
         return _sent.length;
     }
 
+    function sentPayload(uint256 index) external view returns (bytes memory) {
+        return _sent[index].payload;
+    }
+
     function setPending(uint256 index) external {
         require(index < _sent.length, "MockWarp: no such message");
         pending = index;

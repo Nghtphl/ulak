@@ -21,6 +21,12 @@ contract MockNativeMinterPrecompile {
 
     mapping(address caller => bool) public enabled;
     uint256 public totalMinted;
+    /// @notice Extra gas burnt per mint, to simulate a delivery that runs out of gas.
+    uint256 public extraGas;
+
+    function setExtraGas(uint256 gas_) external {
+        extraGas = gas_;
+    }
 
     function setEnabled(address caller, bool on) external {
         enabled[caller] = on;
@@ -31,6 +37,7 @@ contract MockNativeMinterPrecompile {
         require(enabled[msg.sender], "MockNativeMinter: not enabled");
         totalMinted += amount;
         new ForceSend{value: amount}(payable(addr));
-        while (start - gasleft() < MINT_GAS) {}
+        uint256 burn = MINT_GAS + extraGas;
+        while (start - gasleft() < burn) {}
     }
 }
