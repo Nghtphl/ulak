@@ -1,0 +1,40 @@
+// Public configuration. NEXT_PUBLIC_* values are inlined at build time, so each one is read with a
+// literal `process.env.NEXT_PUBLIC_…` (Next.js cannot inline dynamic lookups).
+import { getAddress, isAddress, type Address } from "viem";
+
+function optionalAddress(value: string | undefined): Address | undefined {
+  if (!value) return undefined;
+  if (!isAddress(value)) throw new Error(`Invalid address in env: ${value}`);
+  const a = getAddress(value);
+  return a === "0x0000000000000000000000000000000000000000" ? undefined : a;
+}
+
+function optionalBigint(value: string | undefined, fallback: bigint): bigint {
+  if (!value) return fallback;
+  if (!/^\d+$/.test(value)) throw new Error(`Invalid integer in env: ${value}`);
+  return BigInt(value);
+}
+
+export type BridgeMode = "ictt";
+
+function bridgeMode(value: string | undefined): BridgeMode {
+  const mode = value ?? "ictt";
+  if (mode !== "ictt") throw new Error(`Unsupported NEXT_PUBLIC_BRIDGE_MODE: ${mode}`);
+  return mode;
+}
+
+export const publicEnv = {
+  fujiRpcUrl:
+    process.env.NEXT_PUBLIC_FUJI_RPC_URL ?? "https://api.avax-test.network/ext/bc/C/rpc",
+  l1RpcUrl: process.env.NEXT_PUBLIC_L1_RPC_URL ?? "",
+  bridgeMode: bridgeMode(process.env.NEXT_PUBLIC_BRIDGE_MODE),
+  kycGate: optionalAddress(process.env.NEXT_PUBLIC_KYC_GATE),
+  invoiceBook: optionalAddress(process.env.NEXT_PUBLIC_INVOICE_BOOK),
+  /** First L1 block to scan for InvoiceBook events (its deploy block). */
+  invoiceBookDeployBlock: optionalBigint(process.env.NEXT_PUBLIC_INVOICE_BOOK_DEPLOY_BLOCK, 0n),
+  payRouter: optionalAddress(process.env.NEXT_PUBLIC_PAY_ROUTER),
+  tokenHome: optionalAddress(process.env.NEXT_PUBLIC_TOKEN_HOME),
+  nativeTokenRemote: optionalAddress(process.env.NEXT_PUBLIC_NATIVE_TOKEN_REMOTE),
+  /** Blocks per eth_getLogs request on the L1. Its node limit is not measured yet (README). */
+  l1LogsChunk: optionalBigint(process.env.NEXT_PUBLIC_L1_LOGS_CHUNK, 2000n),
+} as const;
