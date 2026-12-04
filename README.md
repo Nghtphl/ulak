@@ -201,7 +201,7 @@ valid answer; an empty row is not.
 | Unbacked minting on the L1 (nativeMinter admin) | Yes | The L1 owner key is Admin of the nativeMinter precompile, so it can enable any address to mint native USDC with no collateral on C-Chain, or mint directly. Only `NativeTokenRemote` should mint. **Proposal:** after `setEnabled(NativeTokenRemote)`, drop the owner's role (`setNone(owner)` on `0x0200…0001`, or move Admin to a multisig) so nobody can mint outside ICTT; if we keep the role for the demo, say so here and in section 13. Status: TODO, decided at ICTT setup | Check on chain: `readAllowList` on `0x0200…0001` for the owner and the remote |
 | Business errors inside the bridge call | Yes | `receiveTokens` reverts only on source checks. Unverified buyer, unknown/paid/cancelled invoice, wrong seller and overpayment go to a refund queue, because a revert would send the money to the fallback address without saying whose it is | `test_UnverifiedBuyer_QueuesFullAmount`, `test_PaidInvoice_QueuesRefund`, `test_CancelledInvoice_QueuesRefund`, `test_WrongSeller_QueuesRefund`, `test_UnissuedInvoiceWithZeroSeller_QueuesRefund`, `test_Overpayment_QueuesExcess`, `test_ViaRemote_RevertGoesToFallbackRecipient` |
 
-**Static analysis:** TODO: e.g. `slither .` results, or "Not run".
+**Static analysis:** Slither 0.11.4 (`slither . --filter-paths 'lib/|test/'` from `contracts/`, 100 detectors): 14 results, all informational. 1 fixed: `PayRouterSet` now indexes its address (`unindexed-event-address`). 13 kept on purpose: `naming-convention` on immutables written in UPPER_CASE (`USDC`, `TOKEN_HOME`, `KYC`, ...) and on `IFiatTokenV2.DOMAIN_SEPARATOR()`, whose name is fixed by EIP-2612/EIP-3009. No medium or high results.
 
 ## 9. Tech stack
 
@@ -263,6 +263,12 @@ TODO: run command
 | `PLATFORM_ADDRESS` / `PLATFORM_PRIVATE_KEY` | For gasless payments | Fuji-only key that submits `PayRouter.pay` for buyers; holds a small AVAX balance; lives in Vercel as a secret env var. One `pay` is about 351,000 gas (`PayRouterGasForkTest`) |
 | `INITIAL_RESERVE_IMBALANCE` | For ICTT setup | Unbacked native supply the remote declares (18 decimals); the home asks for the same amount of USDC as collateral |
 | `TOKEN_HOME` / `L1_TELEPORTER_REGISTRY` / `NATIVE_TOKEN_REMOTE` | Filled in during ICTT setup | Addresses created by `contracts/script/ictt/ictt.sh` |
+| `KYC_GATE` / `INVOICE_BOOK` / `PAY_ROUTER` | Filled in during deploy | Addresses created by `contracts/script/deploy/deploy.sh` |
+| `BRIDGE_MODE` | No (default `ictt`) | `ictt`: two-way relaying, the refund operator is set. `oneway`: only Fuji → L1 is relayed, no operator, refunds stay queued |
+| `OPERATOR_ADDRESS` | No (default the L1 owner) | Address allowed to send queued refunds; must be on the L1 txAllowList |
+| `KYC_VERIFIED` | For `deploy.sh kyc-batch` | Comma-separated addresses to mark verified in `KycGate` |
+| `REFUND_REQUIRED_GAS` | No (default 250,000) | Teleporter gas for a refund delivered on C-Chain |
+| `ROUTESCAN_API_KEY` | For `deploy.sh verify` | Key for source verification on testnet.snowtrace.io |
 | TODO | Yes / No | TODO |
 
 **Tests:** from `contracts/` (after `git submodule update --init --recursive`):
@@ -271,9 +277,17 @@ TODO: run command
 forge test                      # unit tests + Fuji fork test (uses FUJI_RPC_URL, falls back to the public RPC)
 forge test --isolate --match-contract 'ReceiveTokensGasTest|RemoteDeliveryGasTest' -vv   # ICTT gas sizing: recipientGasLimit 162,000, requiredGasLimit 310,000
 forge test --isolate --match-contract PayRouterGasForkTest -vv   # gas of one PayRouter.pay on Fuji (real ERC20TokenHome + Teleporter)
+FOUNDRY_PROFILE=ci forge test   # fuzz 10,000 runs, invariants 512 runs x depth 500 (about 2 minutes)
+forge coverage --report summary --no-match-coverage '(test|script|lib)/' --no-match-test 'test_Gas_'
 ```
 
-They cover every function that moves funds, including the failure paths: `InvoiceBook` (native rail; the ERC-20 rail is kept for the C-Chain fallback plan and has no router today; refunds, withdraw), `PayRouter` (against the real Fuji USDC in a fork; the ICTT TokenHome is a test mock until it is deployed) and `KycGate`.
+They cover every function that moves funds, including the failure paths: `InvoiceBook` (native rail; the ERC-20 rail is kept for the C-Chain fallback plan and has no router today; refunds, withdraw), `PayRouter` (against the real Fuji USDC in a fork) and `KycGate`. Line, statement, branch and function coverage of `src/` is 100%. On top of the unit tests:
+
+- **Invariants** (`InvoiceBook.invariant.t.sol`): random create/cancel/pay/withdraw/refund/KYC sequences keep the balance equal to seller credit plus pending refunds, paid ≤ amount, no payment on a Paid/Cancelled/unknown invoice, and every refund sent at most once.
+- **ICTT integration** (`IcttIntegration.fork.t.sol`): the real icm-contracts `ERC20TokenHome` and `NativeTokenRemote` with the real Fuji USDC (Teleporter, Warp and nativeMinter mocked): register, collateral, pay, delivery to `InvoiceBook`, refund back to the buyer's USDC, and the `TREASURY_L1` fallback.
+- **Events** (`InvoiceBookEvents.t.sol`): every field of the events the CSV export reads.
+- **Cross-language vectors** (`test/vectors/pay-vectors.json`, written by `PayVectors.fork.t.sol`): `payNonce`, the Fuji USDC domain separator, the EIP-712 digest and a signature. The frontend must reproduce them; `cast wallet sign` already does.
+- **Smart contract wallets:** a buyer that is an ERC-1271 wallet can pay (`test_Fork_Erc1271WalletBuyer`); FiatToken v2.2 checks contract signers with `isValidSignature`. The wallet must already be deployed (no ERC-6492).
 
 ## 12. Project structure
 
