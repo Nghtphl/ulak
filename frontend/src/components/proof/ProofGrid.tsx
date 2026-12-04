@@ -35,7 +35,10 @@ export function ProofGrid({ values, className = "" }: { values: ProofValues; cla
   const gap = shortfall(values);
   return (
     <>
-      <p className={className}>{proofSentence(values)} Each number links to the chain it was read from.</p>
+      <p className={className}>
+        {proofSentence(values)}
+        {Object.values(values).some((v) => v.status === "ok" && v.href) && " Each number links to the chain it was read from."}
+      </p>
       <div className={`proof ${className}`}>
         <Cell label="Locked on C-Chain" v={values.locked} linkText="Gateway on Snowtrace" />
         <Cell label="Supply on Ulak L1" v={values.supply} linkText="Ulak L1 explorer" />

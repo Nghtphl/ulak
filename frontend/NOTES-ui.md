@@ -12,6 +12,7 @@ belongs to the one-way-bridge work). Format: file, change needed, why.
 | `src/lib/journey.ts` → `describe()` | Remove or reword the `refundsDeliverable` sentence "will be sent back to your C-Chain address". | The UI no longer renders `describe()` (outcome copy is per `outcome.kind` in `Outcome.tsx`), but the text is wrong for one-way and `.env.example` defaults to `ictt`. |
 | `src/config/env.ts`, `src/config/contracts.ts`, `src/abi/` | Add the UlakGateway address and ABI (`totalLockedUsdc6`), the treasury address, and whatever gives the L1 supply (minted + the unbacked genesis remainder). New `NEXT_PUBLIC_*` vars go into `.env.example` with dummy values (AGENTS rule 8). | `ProofGrid` / `ReserveStrip` take `ProofValues` as props. Today every page passes `PROOF_NOT_CONNECTED` (shows "—" and the reason). After the merge, build `ProofValues` from those reads and replace `PROOF_NOT_CONNECTED` in `app/page.tsx`, `app/seller/page.tsx` and `app/pay/[id]/page.tsx`. The sentence is derived by `proofSentence()`; it never claims full backing while locked < supply. |
 | `src/components/PayInvoice.tsx` → `signAndPay` (call site only) | When `lib/pay.ts` gets the one-way nonce (`feat/one-way-bridge` added `Ulak.Pay.oneway.v1` test vectors in `e0c131a`), update the `payNonce({...})` arguments here; the rest of the signing flow is unchanged. | This branch kept the ICTT nonce arguments exactly as they were on `main`. |
+| `src/components/PayInvoice.tsx` (`buildAuthorization` `payRouter` argument) and `src/components/form/SigningSummary.tsx` ("To: PayRouter") | If one-way changes the contract that receives the USDC authorization, change both. | The summary must name the real recipient of what the buyer signs. |
 | `src/config/env.ts` (`BridgeMode`) | Optionally set `.env.example` to `NEXT_PUBLIC_BRIDGE_MODE=oneway`. | We switched to the one-way bridge. |
 
 ## Decisions in the view (no logic changed)
@@ -24,6 +25,10 @@ belongs to the one-way-bridge work). Format: file, change needed, why.
 - **"Still relaying"** appears after 60 s in the relaying step (view timer); the state machine's own timeout (10 min) still drives "timeout".
 - **Amounts** display with at least two decimals (`components/format.ts`); parsing and CSV still use `lib/amount.ts`.
 - **/preview** is a development-only gallery of all states with placeholder hashes (`0x00…01`) and an "Example data" banner. Production builds return 404.
+
+## Known limitation (predates this branch)
+
+Per `src/config/chains.ts`, Ulak L1 explorer links (Builder Hub, chain 362699) show "Chain Not Found" to visitors who have not added the L1 in Builder Console. Jurors will click them: the chain should be listed, or another explorer configured.
 
 ## Not tested
 
