@@ -10,6 +10,7 @@ import { TX_ALLOW_LIST_ROLE, allowListRole, getRefunds, isVerified } from "@/lib
 import { rawError } from "@/lib/errors";
 import { refundReasonName } from "@/lib/invoice";
 import { AddressLink } from "./ExplorerLink";
+import { LiveProofGrid } from "./proof/LiveProof";
 import { REFUND_QUEUED_TEXT } from "./receipt/Outcome";
 import { useIsOperator } from "./site/useIsOperator";
 import { Empty, ErrorBox, Loading } from "./State";
@@ -60,6 +61,10 @@ export function OpsDashboard() {
   return (
     <>
       {title}
+      <section className="panel" style={{ marginTop: "1.25rem" }} aria-labelledby="backing-title">
+        <h2 id="backing-title">Proof of backing</h2>
+        <LiveProofGrid />
+      </section>
       <RefundQueue />
       <AccessLookup />
     </>

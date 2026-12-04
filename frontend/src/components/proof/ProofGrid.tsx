@@ -9,7 +9,7 @@ function Cell({ label, v, linkText }: { label: string; v: ProofValue; linkText: 
       {v.status === "ok" ? (
         <>
           <span className="v">{usdc(v.usdc6)}</span> <span className="sub">USDC</span>
-          {v.block !== undefined && <span className="why">Read at block #{String(v.block)}</span>}
+          {v.block !== undefined && <span className="why">Read live on Ulak L1, block #{String(v.block)}</span>}
           {v.href && (
             <a href={v.href} target="_blank" rel="noreferrer">
               {linkText} ↗
@@ -35,14 +35,11 @@ export function ProofGrid({ values, className = "" }: { values: ProofValues; cla
   const gap = shortfall(values);
   return (
     <>
-      <p className={className}>
-        {proofSentence(values)}
-        {Object.values(values).some((v) => v.status === "ok" && v.href) && " Each number links to the chain it was read from."}
-      </p>
+      <p className={className}>{proofSentence(values)}</p>
       <div className={`proof ${className}`}>
-        <Cell label="Locked on C-Chain" v={values.locked} linkText="Gateway on Snowtrace" />
-        <Cell label="Supply on Ulak L1" v={values.supply} linkText="Ulak L1 explorer" />
-        <Cell label="Fees to treasury" v={values.treasury} linkText="Treasury address" />
+        <Cell label="Locked on C-Chain" v={values.locked} linkText="UlakGateway on Snowtrace" />
+        <Cell label="Supply on Ulak L1" v={values.supply} linkText="" />
+        <Cell label="Fees to treasury" v={values.treasury} linkText="" />
       </div>
       {gap !== null && <p className={`proof-note ${className}`}>Collateral pending: {usdc(gap)} USDC not locked yet.</p>}
     </>

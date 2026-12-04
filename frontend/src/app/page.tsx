@@ -1,10 +1,9 @@
 import { PayLookup } from "@/components/PayLookup";
-import { ProofGrid } from "@/components/proof/ProofGrid";
-import { PROOF_NOT_CONNECTED } from "@/components/proof/proof";
 import { ChainBadge } from "@/components/receipt/ChainBadge";
 import { Receipt, Rule, Tear } from "@/components/receipt/Receipt";
 import { ExampleStamp } from "@/components/receipt/Stamp";
 import { Reveal } from "@/components/site/Reveal";
+import { LiveProofGrid } from "@/components/proof/LiveProof";
 
 export default function Home() {
   return (
@@ -92,7 +91,7 @@ export default function Home() {
         <h2 id="proof-title" className="reveal">
           On-chain proof
         </h2>
-        <ProofGrid values={PROOF_NOT_CONNECTED} className="reveal" />
+        <LiveProofGrid className="reveal" />
       </section>
       <Reveal />
     </div>
