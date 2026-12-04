@@ -30,6 +30,9 @@
         {
           "blockchain-id": "Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk"
         }
+      ],
+      "allowed-origin-sender-addresses": [
+        "0x16A5dB1BAF6Bf30e6B242Bef6E4F35C5C11cEA74"
       ]
     }
   ],
