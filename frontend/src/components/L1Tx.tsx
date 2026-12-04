@@ -14,7 +14,9 @@ import { ChainBadge } from "./receipt/ChainBadge";
 import { Disabled, ErrorBox, Loading } from "./State";
 
 const nativeMinterAbi = [parseAbiItem("event NativeCoinMinted(address indexed sender, address indexed recipient, uint256 amount)")];
-const ABIS: Abi[] = [invoiceBookAbi as Abi, ulakMinterAbi as Abi, teleporterAbi as Abi, kycGateAbi as Abi, nativeMinterAbi as Abi];
+// Emitted once, by the first Teleporter call on a chain (not in our ABI file, which has only what the app reads).
+const teleporterInitAbi = [parseAbiItem("event BlockchainIDInitialized(bytes32 indexed blockchainID)")];
+const ABIS: Abi[] = [invoiceBookAbi as Abi, ulakMinterAbi as Abi, teleporterAbi as Abi, teleporterInitAbi as Abi, kycGateAbi as Abi, nativeMinterAbi as Abi];
 
 /** Event values as text; structs (e.g. a Teleporter message) as JSON with bigints as strings. */
 const show = (v: unknown): string =>
