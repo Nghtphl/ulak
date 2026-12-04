@@ -2,7 +2,10 @@
 
 Our own [icm-relayer](https://github.com/ava-labs/icm-services) `v1.8.4` (Docker image
 `avaplatform/icm-relayer:v1.8.4`). It relays TeleporterMessenger v1
-(`0x253b2784c75e510dD0fF1da844684a1aC0aa5fcf`) messages both ways:
+(`0x253b2784c75e510dD0fF1da844684a1aC0aa5fcf`) messages **one way, Fuji C-Chain → Ulak L1**.
+The L1's warp config has `requirePrimaryNetworkSigners: true`, so these messages are signed by
+the Primary Network validators, which the relayer reaches. L1 → C-Chain messages (for example
+`registerWithHome`) are not relayed; see "Known problem" below.
 
 | Chain | Subnet ID | Blockchain ID |
 |---|---|---|
@@ -11,7 +14,7 @@ Our own [icm-relayer](https://github.com/ava-labs/icm-services) `v1.8.4` (Docker
 
 - `config.json` has no key. `run.sh` reads `RELAYER_PRIVATE_KEY` from `../.env` and passes it as
   `ACCOUNT_PRIVATE_KEY`.
-- State lives in `storage/` (gitignored).
+- State lives in the Docker volume `ulak-icm-relayer-data` (the image runs as UID 1001).
 
 ```bash
 relayer/run.sh          # start (detached, restarts unless stopped)
