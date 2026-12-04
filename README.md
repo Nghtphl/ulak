@@ -260,6 +260,7 @@ TODO: run command
 | `L1_OWNER_ADDRESS` / `L1_OWNER_PRIVATE_KEY` | Only if the L1 owner is not the deployer | Precompile admin on the L1 |
 | `TREASURY_ADDRESS` / `TREASURY_PRIVATE_KEY` | Address yes, key only to move treasury funds | L1 fee recipient (RewardManager) and ICTT fallback recipient |
 | `RELAYER_ADDRESS` / `RELAYER_PRIVATE_KEY` | For the ICM relayer | Key used only by our icm-relayer (`relayer/run.sh` passes it as `ACCOUNT_PRIVATE_KEY`); funded with native coin on the L1 (txAllowList Enabled) and AVAX on Fuji |
+| `PLATFORM_ADDRESS` / `PLATFORM_PRIVATE_KEY` | For gasless payments | Fuji-only key that submits `PayRouter.pay` for buyers; holds a small AVAX balance; lives in Vercel as a secret env var. One `pay` is about 351,000 gas (`PayRouterGasForkTest`) |
 | `INITIAL_RESERVE_IMBALANCE` | For ICTT setup | Unbacked native supply the remote declares (18 decimals); the home asks for the same amount of USDC as collateral |
 | `TOKEN_HOME` / `L1_TELEPORTER_REGISTRY` / `NATIVE_TOKEN_REMOTE` | Filled in during ICTT setup | Addresses created by `contracts/script/ictt/ictt.sh` |
 | TODO | Yes / No | TODO |
@@ -269,6 +270,7 @@ TODO: run command
 ```bash
 forge test                      # unit tests + Fuji fork test (uses FUJI_RPC_URL, falls back to the public RPC)
 forge test --isolate --match-contract 'ReceiveTokensGasTest|RemoteDeliveryGasTest' -vv   # ICTT gas sizing: recipientGasLimit 162,000, requiredGasLimit 310,000
+forge test --isolate --match-contract PayRouterGasForkTest -vv   # gas of one PayRouter.pay on Fuji (real ERC20TokenHome + Teleporter)
 ```
 
 They cover every function that moves funds, including the failure paths: `InvoiceBook` (native rail; the ERC-20 rail is kept for the C-Chain fallback plan and has no router today; refunds, withdraw), `PayRouter` (against the real Fuji USDC in a fork; the ICTT TokenHome is a test mock until it is deployed) and `KycGate`.
