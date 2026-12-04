@@ -7,7 +7,7 @@
     "tracks": ["payments", "infra"]
   },
   "team": [
-    { "name": "TODO", "github": "TODO", "role": "TODO" }
+    { "name": "Yakup Bozkurt", "github": "Nghtphl", "role": "Full-stack" }
   ],
   "links": {
     "repository": "https://github.com/Nghtphl/ulak",
@@ -32,5 +32,5 @@
     { "what": "TODO: the user action this transaction shows", "chainId": 43113, "txHash": "" }
   ],
   "mocked": [],
-  "aiTools": "TODO: which AI tools you used and what for, or None"
+  "aiTools": "Claude Code (Opus and Sonnet) with the Avalanche MCP server: smart contracts, Foundry tests, deploy and ICTT scripts, relayer setup, frontend, documentation. A second Claude Code session in read-only mode did independent security reviews of the contracts. Claude (chat) helped with research (Avalanche docs, Builder Console and avalanchego source), architecture decisions, review and the demo script."
 }
