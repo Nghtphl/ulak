@@ -36,6 +36,14 @@ runs = 10000
 runs = 512
 depth = 500
 
+# son_rotus deep run (docs/audit): FOUNDRY_PROFILE=deep forge test --no-match-path 'test/*.fork.t.sol'
+[profile.deep.fuzz]
+runs = 10000
+
+[profile.deep.invariant]
+runs = 1000
+depth = 100
+
 [rpc_endpoints]
 fuji = "${FUJI_RPC_URL}"
 l1 = "${L1_RPC_URL}"

@@ -1,0 +1,15 @@
+{
+  "name": "ulak-e2e",
+  "private": true,
+  "type": "module",
+  "description": "son_rotus test suite: Playwright matrix, test wallet, RPC record/replay proxy. Not part of the frontend build.",
+  "scripts": {
+    "proxy": "node rpc-proxy.mjs",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "viem": "2.58.10"
+  }
+}

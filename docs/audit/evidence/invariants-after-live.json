@@ -1,0 +1,26 @@
+{
+  "at": "2026-12-04T23:49:25.543Z",
+  "l1Head": "31",
+  "fujiHead": "62114353",
+  "paid": "1120000",
+  "minted": "1120000",
+  "locked": "6119947",
+  "collateral": "4999947",
+  "gatewayUsdc": "6119947",
+  "genesis": "1000000000000000000000000",
+  "nativeMints": "1120000000000000000",
+  "dead": "999995000000000000000000",
+  "burnt": "53295000053295",
+  "supply": "6119946704999946705",
+  "bookBalance": "1020000000000000000",
+  "invoices": 4,
+  "sellerCredit": "1020000",
+  "refunds": "0",
+  "pendingRefunds": "0",
+  "checks": {
+    "paidEqualsMinted": true,
+    "gatewayUsdcEqualsLocked": true,
+    "lockedBacksSupply": true,
+    "bookSolvent": true
+  }
+}

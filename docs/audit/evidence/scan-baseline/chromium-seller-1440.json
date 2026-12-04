@@ -1,0 +1,195 @@
+{
+  "page": {
+    "name": "seller",
+    "path": "/seller",
+    "ready": {}
+  },
+  "width": 1440,
+  "elements": [
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Ulak",
+      "href": "/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 52,
+      "h": 34,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Seller",
+      "href": "/seller",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 38,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Pay an invoice",
+      "href": "/#pay",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 93,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "How it works",
+      "href": "/#how",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 85,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "button",
+      "role": "",
+      "name": "Disconnect",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 96,
+      "h": 38,
+      "visible": true
+    },
+    {
+      "tag": "button",
+      "role": "",
+      "name": "Send anyway",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 121,
+      "h": 44,
+      "visible": true
+    },
+    {
+      "tag": "input",
+      "role": "",
+      "name": "",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 286,
+      "h": 47,
+      "visible": true
+    },
+    {
+      "tag": "input",
+      "role": "",
+      "name": "",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 372,
+      "h": 44,
+      "visible": true
+    },
+    {
+      "tag": "button",
+      "role": "",
+      "name": "Create invoice",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": true,
+      "w": 220,
+      "h": 45,
+      "visible": true
+    },
+    {
+      "tag": "button",
+      "role": "",
+      "name": "Withdraw",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": true,
+      "w": 298,
+      "h": 45,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "How this is checked",
+      "href": "/#proof",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 108,
+      "h": 20,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Source on GitHub",
+      "href": "https://github.com/Nghtphl/ulak",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 103,
+      "h": 21,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "C-Chain explorer",
+      "href": "https://testnet.snowtrace.io/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 98,
+      "h": 21,
+      "visible": true
+    }
+  ],
+  "overflow": 0,
+  "meta": {
+    "title": "Ulak · USDC invoices, one signature",
+    "description": "B2B invoice collection on Avalanche. The buyer signs once; Ulak delivers the payment.",
+    "ogTitle": null,
+    "ogImage": null,
+    "twitter": null,
+    "themeColor": null,
+    "icon": "/favicon.ico?favicon.117ezoe8m31dk.ico",
+    "h1": [
+      "Invoices"
+    ],
+    "headings": [
+      "H1:Invoices",
+      "H2:Issue a new invoice",
+      "H2:Available to withdraw",
+      "H2:Ledger"
+    ],
+    "landmarks": [
+      "header",
+      "nav",
+      "main",
+      "footer"
+    ]
+  },
+  "errors": [
+    "Error: Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+  ],
+  "axe": []
+}

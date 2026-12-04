@@ -1,0 +1,172 @@
+{
+  "page": {
+    "name": "home",
+    "path": "/",
+    "ready": {}
+  },
+  "width": 1440,
+  "elements": [
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Ulak",
+      "href": "/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 52,
+      "h": 34,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Seller",
+      "href": "/seller",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 38,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Pay an invoice",
+      "href": "/#pay",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 93,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "How it works",
+      "href": "/#how",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 85,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Create an invoice",
+      "href": "/seller",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 163,
+      "h": 50,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Pay an invoice",
+      "href": "#pay",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 143,
+      "h": 50,
+      "visible": true
+    },
+    {
+      "tag": "input",
+      "role": "",
+      "name": "",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 0,
+      "h": 0,
+      "visible": false
+    },
+    {
+      "tag": "button",
+      "role": "",
+      "name": "Open invoice",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 0,
+      "h": 0,
+      "visible": false
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "UlakGateway on Snowtrace ↗",
+      "href": "https://testnet.snowtrace.io/address/0x16A5dB1BAF6Bf30e6B242Bef6E4F35C5C11cEA74",
+      "target": "_blank",
+      "rel": "noreferrer",
+      "disabled": false,
+      "w": 169,
+      "h": 20,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Source on GitHub",
+      "href": "https://github.com/Nghtphl/ulak",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 103,
+      "h": 21,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "C-Chain explorer",
+      "href": "https://testnet.snowtrace.io/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 98,
+      "h": 21,
+      "visible": true
+    }
+  ],
+  "overflow": 0,
+  "meta": {
+    "title": "Ulak · USDC invoices, one signature",
+    "description": "B2B invoice collection on Avalanche. The buyer signs once; Ulak delivers the payment.",
+    "ogTitle": null,
+    "ogImage": null,
+    "twitter": null,
+    "themeColor": null,
+    "icon": "/favicon.ico?favicon.117ezoe8m31dk.ico",
+    "h1": [
+      "The buyer signs once; Ulak delivers the payment."
+    ],
+    "headings": [
+      "H1:The buyer signs once; Ulak delivers the payment.",
+      "H2:How it works",
+      "H3:You issue the invoice",
+      "H3:Your buyer signs once",
+      "H3:Ulak carries it across",
+      "H3:Paid, stamped, exported",
+      "H2:On-chain proof"
+    ],
+    "landmarks": [
+      "header",
+      "nav",
+      "main",
+      "footer"
+    ]
+  },
+  "errors": [],
+  "axe": []
+}

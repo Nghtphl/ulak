@@ -1,0 +1,142 @@
+{
+  "page": {
+    "name": "l1tx-lookup",
+    "path": "/l1/tx",
+    "ready": {}
+  },
+  "width": 390,
+  "elements": [
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Ulak",
+      "href": "/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 52,
+      "h": 34,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Seller",
+      "href": "/seller",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 38,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Pay an invoice",
+      "href": "/#pay",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 93,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "How it works",
+      "href": "/#how",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 85,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "paid invoice",
+      "href": "/pay/1",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 68,
+      "h": 19,
+      "visible": true
+    },
+    {
+      "tag": "input",
+      "role": "",
+      "name": "",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 358,
+      "h": 46,
+      "visible": true
+    },
+    {
+      "tag": "button",
+      "role": "",
+      "name": "Open transaction",
+      "href": "",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 358,
+      "h": 45,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Source on GitHub",
+      "href": "https://github.com/Nghtphl/ulak",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 103,
+      "h": 21,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "C-Chain explorer",
+      "href": "https://testnet.snowtrace.io/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 98,
+      "h": 21,
+      "visible": true
+    }
+  ],
+  "overflow": 0,
+  "meta": {
+    "title": "Ulak L1 transactions · Ulak",
+    "description": "B2B invoice collection on Avalanche. The buyer signs once; Ulak delivers the payment.",
+    "ogTitle": null,
+    "ogImage": null,
+    "twitter": null,
+    "themeColor": null,
+    "icon": "/favicon.ico?favicon.117ezoe8m31dk.ico",
+    "h1": [
+      "Ulak L1 transactions"
+    ],
+    "headings": [
+      "H1:Ulak L1 transactions"
+    ],
+    "landmarks": [
+      "header",
+      "nav",
+      "main",
+      "footer"
+    ]
+  },
+  "errors": [],
+  "axe": []
+}

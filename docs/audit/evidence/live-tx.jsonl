@@ -1,0 +1,8 @@
+{"at":"2026-12-04T23:46:33.278Z","what":"createInvoice","invoiceId":"4","l1Tx":"0x168e80c2a62e752522ab20d398d7e932871e4a636ad3b2cd79797533d4f00010"}
+{"at":"2026-12-04T23:46:44.083Z","what":"unverifiedBuyerApi","status":409,"body":{"error":"The paying address is not KYC-verified on Ulak.","code":"buyer_not_verified"}}
+{"at":"2026-12-04T23:47:02.957Z","what":"pay partial 0.04","invoiceId":"4","fujiTx":"0x56912752a972fd9ae84b18563716d318ece64e88c3305eb0ee105dc3f3b64832"}
+{"at":"2026-12-04T23:47:18.522Z","what":"partial delivered","l1Links":["/l1/tx/0xd0e222d583dc77d085b169b6dacd072dd4d45daae8c7d00009abe34060311d0f"]}
+{"at":"2026-12-04T23:47:20.262Z","what":"overpay 0.07 api","status":409,"body":{"error":"The amount is more than the open balance (0.06 USDC).","code":"overpayment"}}
+{"at":"2026-12-04T23:47:29.229Z","what":"pay remaining 0.06","invoiceId":"4","fujiTx":"0x01d58ca3b007b9d20aba5ba751c0596b8cb27e549ba91eec69e14b23b0ca71ad"}
+{"at":"2026-12-04T23:47:40Z","what":"remaining delivered (read from the page after reload)","l1Tx":"0xaefec240a73ac8446b6dc879426d0299a470d06927eba9d95e5115d30de74a52"}
+{"at":"2026-12-04T23:49:15.234Z","what":"withdraw","l1Links":["/l1/tx/0x146affe7685b97c2099bb0686237118957ad7c5706b6a9cef8a03c4c3354f517"]}

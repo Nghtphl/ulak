@@ -1,0 +1,130 @@
+{
+  "page": {
+    "name": "pay-abc",
+    "path": "/pay/abc",
+    "ready": {}
+  },
+  "width": 1440,
+  "elements": [
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Ulak",
+      "href": "/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 52,
+      "h": 34,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Seller",
+      "href": "/seller",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 38,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Pay an invoice",
+      "href": "/#pay",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 93,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "How it works",
+      "href": "/#how",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 85,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Try another invoice",
+      "href": "/#pay",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 169,
+      "h": 45,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "How this is checked",
+      "href": "/#proof",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 108,
+      "h": 20,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Source on GitHub",
+      "href": "https://github.com/Nghtphl/ulak",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 103,
+      "h": 21,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "C-Chain explorer",
+      "href": "https://testnet.snowtrace.io/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 98,
+      "h": 21,
+      "visible": true
+    }
+  ],
+  "overflow": 0,
+  "meta": {
+    "title": "Ulak · USDC invoices, one signature",
+    "description": "B2B invoice collection on Avalanche. The buyer signs once; Ulak delivers the payment.",
+    "ogTitle": null,
+    "ogImage": null,
+    "twitter": null,
+    "themeColor": null,
+    "icon": "/favicon.ico?favicon.117ezoe8m31dk.ico",
+    "h1": [
+      "Invoice not found"
+    ],
+    "headings": [
+      "H1:Invoice not found"
+    ],
+    "landmarks": [
+      "header",
+      "nav",
+      "main",
+      "footer"
+    ]
+  },
+  "errors": [],
+  "axe": []
+}

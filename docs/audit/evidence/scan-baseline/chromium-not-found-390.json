@@ -1,0 +1,109 @@
+{
+  "page": {
+    "name": "not-found",
+    "path": "/nope",
+    "ready": {}
+  },
+  "width": 390,
+  "elements": [
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Ulak",
+      "href": "/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 52,
+      "h": 34,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Seller",
+      "href": "/seller",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 38,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Pay an invoice",
+      "href": "/#pay",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 93,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "How it works",
+      "href": "/#how",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 85,
+      "h": 36,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "Source on GitHub",
+      "href": "https://github.com/Nghtphl/ulak",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 103,
+      "h": 21,
+      "visible": true
+    },
+    {
+      "tag": "a",
+      "role": "",
+      "name": "C-Chain explorer",
+      "href": "https://testnet.snowtrace.io/",
+      "target": "",
+      "rel": "",
+      "disabled": false,
+      "w": 98,
+      "h": 21,
+      "visible": true
+    }
+  ],
+  "overflow": 0,
+  "meta": {
+    "title": "404: This page could not be found.",
+    "description": "B2B invoice collection on Avalanche. The buyer signs once; Ulak delivers the payment.",
+    "ogTitle": null,
+    "ogImage": null,
+    "twitter": null,
+    "themeColor": null,
+    "icon": "/favicon.ico?favicon.117ezoe8m31dk.ico",
+    "h1": [
+      "404"
+    ],
+    "headings": [
+      "H1:404",
+      "H2:This page could not be found."
+    ],
+    "landmarks": [
+      "header",
+      "nav",
+      "main",
+      "footer"
+    ]
+  },
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "axe": []
+}
