@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useConnection } from "wagmi";
 import { usdcAbi } from "@/abi/external";
 import { FUJI_CHAIN_ID } from "@/config/chains";
-import { FUJI_USDC, L1_BLOCKCHAIN_ID, contracts } from "@/config/contracts";
+import { FUJI_USDC, L1_BLOCKCHAIN_ID, MAX_PAYMENT_USDC6, contracts } from "@/config/contracts";
 import { formatUsdc, parseUsdc } from "@/lib/amount";
 import { getBridge } from "@/lib/bridge";
 import { fujiClient, l1Client } from "@/lib/clients";
@@ -50,7 +50,9 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
 
   const remaining = inv ? remainingUsdc6(inv) : 0n;
   const text = amountText ?? (inv ? formatUsdc(remaining) : "");
-  const amount = useMemo(() => parseUsdc(text, { max: remaining > 0n ? remaining : undefined }), [text, remaining]);
+  // Same cap as /api/pay: the open balance, and at most MAX_PAYMENT_USDC6 per payment.
+  const cap = remaining > 0n && remaining < MAX_PAYMENT_USDC6 ? remaining : MAX_PAYMENT_USDC6;
+  const amount = useMemo(() => parseUsdc(text, { max: cap }), [text, cap]);
 
   if (invoice.isPending) return <Loading what="the invoice" />;
   if (invoice.isError) return <ErrorBox message="Could not read the invoice on the Ulak L1." raw={rawError(invoice.error)} />;

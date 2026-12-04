@@ -128,6 +128,7 @@ describe("handlePay", () => {
     expect(code(await handlePay({ ...body, extra: 1 }, d))).toBe("invalid_request");
     expect(code(await handlePay({ ...body, nonce: "0x12" }, d))).toBe("invalid_request");
     expect(code(await handlePay({ ...body, value: "-1" }, d))).toBe("invalid_request");
+    expect(code(await handlePay({ ...body, invoiceId: "9".repeat(78) }, d))).toBe("invalid_request");
     expect(code(await handlePay(null, d))).toBe("invalid_request");
   });
 });

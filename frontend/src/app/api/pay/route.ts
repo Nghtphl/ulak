@@ -22,7 +22,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The body must be JSON.", code: "invalid_request" }, { status: 400 });
   }
 
-  const result = await handlePay(body, p.deps);
+  let result;
+  try {
+    result = await handlePay(body, p.deps);
+  } catch {
+    console.error("/api/pay 500 unexpected");
+    return NextResponse.json({ error: "Unexpected server error.", code: "internal" }, { status: 500 });
+  }
   if (result.status >= 500) console.error(`/api/pay ${result.status} ${"code" in result.body ? result.body.code : ""}`);
   return NextResponse.json(result.body, { status: result.status, headers: { "cache-control": "no-store" } });
 }

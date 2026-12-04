@@ -13,7 +13,12 @@ import { readableError, revertReason } from "@/lib/errors";
 import { isPayable, remainingUsdc6 } from "@/lib/invoice";
 import { payNonce } from "@/lib/pay";
 
-const uint = z.string().regex(/^\d{1,78}$/, "must be a decimal integer string").transform((s) => BigInt(s));
+const UINT256_MAX = (1n << 256n) - 1n;
+const uint = z
+  .string()
+  .regex(/^\d{1,78}$/, "must be a decimal integer string")
+  .transform((s) => BigInt(s))
+  .refine((v) => v <= UINT256_MAX, "must fit in uint256");
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "must be an address").transform((s) => getAddress(s));
 const bytes32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/, "must be 32 bytes hex").transform((s) => s.toLowerCase() as Hex);
 // 65-byte ECDSA, or longer for ERC-1271 smart wallets; capped at 2 KiB.
