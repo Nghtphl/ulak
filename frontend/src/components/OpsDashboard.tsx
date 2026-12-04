@@ -1,25 +1,64 @@
 "use client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { isAddress, type Abi, type Address } from "viem";
-import { useConnection } from "wagmi";
-import { invoiceBookAbi } from "@/abi/invoiceBook";
+import { isAddress, type Address } from "viem";
 import { contracts } from "@/config/contracts";
-import { publicEnv } from "@/config/env";
 import { formatUsdc } from "@/lib/amount";
 import { l1Client } from "@/lib/clients";
-import { TX_ALLOW_LIST_ROLE, allowListRole, getRefunds, isVerified, type RefundEntry } from "@/lib/data";
+import { TX_ALLOW_LIST_ROLE, allowListRole, getRefunds, isVerified } from "@/lib/data";
 import { rawError } from "@/lib/errors";
 import { refundReasonName } from "@/lib/invoice";
-import { useL1Write } from "@/hooks/useL1Write";
 import { AddressLink } from "./ExplorerLink";
+import { REFUND_QUEUED_TEXT } from "./receipt/Outcome";
+import { useIsOperator } from "./site/useIsOperator";
 import { Empty, ErrorBox, Loading } from "./State";
-import { WriteStatus } from "./WriteStatus";
 
-/** Read-only for everyone; "Send refund" works only for an InvoiceBook operator in ictt mode. */
+/**
+ * Operators only (InvoiceBook.isOperator). Read only: with the one-way bridge there is no way back
+ * to C-Chain yet, so refunds stay queued on Ulak L1 and there is no "Send refund" button.
+ */
 export function OpsDashboard() {
+  const { address, isOperator, isPending, error } = useIsOperator();
+  const title = (
+    <div className="titlebar">
+      <h1>Refund queue</h1>
+    </div>
+  );
+  if (!address)
+    return (
+      <>
+        {title}
+        <div className="panel" style={{ marginTop: "1.25rem" }}>
+          <Empty>This page is for Ulak operators. Connect an operator wallet (top right).</Empty>
+        </div>
+      </>
+    );
+  if (isPending)
+    return (
+      <>
+        {title}
+        <Loading what="your operator role" />
+      </>
+    );
+  if (error)
+    return (
+      <>
+        {title}
+        <ErrorBox message="Could not read the operator role on Ulak L1." raw={rawError(error)} />
+      </>
+    );
+  if (!isOperator)
+    return (
+      <>
+        {title}
+        <div className="panel" style={{ marginTop: "1.25rem" }}>
+          <Empty>This page is for Ulak operators. The connected address is not an InvoiceBook operator.</Empty>
+        </div>
+      </>
+    );
   return (
     <>
+      {title}
       <RefundQueue />
       <AccessLookup />
     </>
@@ -29,81 +68,52 @@ export function OpsDashboard() {
 function RefundQueue() {
   const l1 = l1Client!;
   const book = contracts.invoiceBook!;
-  const qc = useQueryClient();
-  const { address } = useConnection();
   const refunds = useQuery({ queryKey: ["refunds"], queryFn: () => getRefunds(l1, book) });
-  const operator = useQuery({
-    queryKey: ["operator", address],
-    queryFn: () => l1.readContract({ address: book, abi: invoiceBookAbi, functionName: "isOperator", args: [address!] }),
-    enabled: !!address,
-  });
-  const reason =
-    publicEnv.bridgeMode === "oneway"
-      ? "Refunds are not relayed back to C-Chain in this deployment (BRIDGE_MODE=oneway); they stay queued."
-      : !address
-        ? "Connect an operator wallet to send refunds."
-        : operator.data === false
-          ? "The connected address is not an InvoiceBook operator."
-          : null;
-
+  const pending = refunds.data?.filter((r) => !r.done).length;
   return (
-    <section>
-      <h2>Refund queue</h2>
-      {reason && <p data-state="disabled">{reason}</p>}
+    <section className="panel" style={{ marginTop: "1.25rem" }} aria-labelledby="queue-title">
+      <h2 id="queue-title">Queued refunds{pending !== undefined && ` (${pending} pending)`}</h2>
+      <p className="sub">Read only. Refunds wait on Ulak L1 until the C-Chain exit opens.</p>
       {refunds.isPending ? (
         <Loading what="refunds" />
       ) : refunds.isError ? (
-        <ErrorBox message="Could not read refunds on the L1." raw={rawError(refunds.error)} />
+        <ErrorBox message="Could not read refunds on Ulak L1." raw={rawError(refunds.error)} />
       ) : refunds.data.length === 0 ? (
         <Empty>No refunds.</Empty>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Id</th>
-              <th>Invoice</th>
-              <th>Buyer</th>
-              <th>Amount</th>
-              <th>Reason</th>
-              <th>State</th>
-            </tr>
-          </thead>
-          <tbody>
-            {refunds.data.map((r) => (
-              <RefundRow key={String(r.refundId)} r={r} canSend={!reason} onDone={() => qc.invalidateQueries({ queryKey: ["refunds"] })} />
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table className="inv">
+            <caption className="sr-only">Refund queue</caption>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Buyer</th>
+                <th scope="col" className="num">
+                  Amount (USDC)
+                </th>
+                <th scope="col">Invoice</th>
+                <th scope="col">Reason</th>
+                <th scope="col">State</th>
+              </tr>
+            </thead>
+            <tbody>
+              {refunds.data.map((r) => (
+                <tr key={String(r.refundId)}>
+                  <td>{String(r.refundId)}</td>
+                  <td>
+                    <AddressLink address={r.buyer} chain="l1" short />
+                  </td>
+                  <td className="num">{formatUsdc(r.amountUsdc6)}</td>
+                  <td>#{String(r.invoiceId)}</td>
+                  <td className="mono">{refundReasonName(r.reason)}</td>
+                  <td className="wide">{r.done ? "Sent from Ulak · awaiting relay to C-Chain" : REFUND_QUEUED_TEXT}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
-  );
-}
-
-function RefundRow({ r, canSend, onDone }: { r: RefundEntry; canSend: boolean; onDone: () => void }) {
-  const w = useL1Write(onDone);
-  return (
-    <tr>
-      <td>{String(r.refundId)}</td>
-      <td>{String(r.invoiceId)}</td>
-      <td>
-        <code>{r.buyer}</code>
-      </td>
-      <td>{formatUsdc(r.amountUsdc6)}</td>
-      <td>{refundReasonName(r.reason)}</td>
-      <td>
-        {r.done ? (
-          "Sent"
-        ) : (
-          <>
-            Queued{" "}
-            <button disabled={!canSend} onClick={() => w.run({ address: contracts.invoiceBook!, abi: invoiceBookAbi as Abi, functionName: "refund", args: [r.refundId] })}>
-              Send refund
-            </button>
-            <WriteStatus state={w.state} run={w.run} />
-          </>
-        )}
-      </td>
-    </tr>
   );
 }
 
@@ -117,18 +127,31 @@ function AccessLookup() {
     enabled: !!addr,
   });
   return (
-    <section>
-      <h2>KYC and L1 access</h2>
-      <p>Read only. Changes go through contracts/script/ops/access.sh (KycGate + txAllowList together).</p>
-      <label>
-        Address <input value={text} onChange={(e) => setText(e.target.value)} placeholder="0x…" />
+    <section className="panel" style={{ marginTop: "1.5rem" }} aria-labelledby="access-title">
+      <h2 id="access-title">KYC and L1 access</h2>
+      <p className="sub">Read only. Changes go through contracts/script/ops/access.sh (KycGate and txAllowList together).</p>
+      <label className="field" htmlFor="access-addr">
+        <span>Address</span>
+        <input id="access-addr" className="text-input mono" value={text} onChange={(e) => setText(e.target.value)} placeholder="0x…" aria-invalid={text && !addr ? true : undefined} />
       </label>
-      {text && !addr && <p data-state="error">Not an address.</p>}
-      {addr && (q.isPending ? <Loading what="access" /> : q.isError ? <ErrorBox message="Could not read." raw={rawError(q.error)} /> : (
-        <p>
-          <AddressLink address={addr} chain="l1" />: KYC {q.data.kyc ? "verified" : "not verified"}; txAllowList {TX_ALLOW_LIST_ROLE[q.data.role] ?? q.data.role}
-        </p>
-      ))}
+      {text && !addr && <p className="field-error">Not an address.</p>}
+      {addr &&
+        (q.isPending ? (
+          <Loading what="access" />
+        ) : q.isError ? (
+          <ErrorBox message="Could not read." raw={rawError(q.error)} />
+        ) : (
+          <dl className="facts">
+            <dt>Address</dt>
+            <dd>
+              <AddressLink address={addr} chain="l1" />
+            </dd>
+            <dt>KYC</dt>
+            <dd>{q.data.kyc ? "Verified" : "Not verified"}</dd>
+            <dt>txAllowList</dt>
+            <dd>{TX_ALLOW_LIST_ROLE[q.data.role] ?? q.data.role}</dd>
+          </dl>
+        ))}
     </section>
   );
 }

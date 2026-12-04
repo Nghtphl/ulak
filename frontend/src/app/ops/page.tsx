@@ -3,11 +3,10 @@ import { OpsDashboard } from "@/components/OpsDashboard";
 
 export default function OpsPage() {
   return (
-    <>
-      <h1>Ops</h1>
-      <RequireDeployed needs={["invoiceBook", "kycGate"]}>
+    <div className="wrap">
+      <RequireDeployed needs={["invoiceBook", "kycGate"]} title="Refund queue">
         <OpsDashboard />
       </RequireDeployed>
-    </>
+    </div>
   );
 }
