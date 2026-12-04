@@ -21,6 +21,7 @@ relayer/run.sh          # start (detached, restarts unless stopped)
 relayer/run.sh logs     # follow logs
 relayer/run.sh stop     # stop and remove
 relayer/deliver.sh <tx> # deliver a payment sent while the relayer was down (see below)
+caffeinate -s relayer/watchdog.sh  # during a demo: restarts the relayer, delivers missed payments
 scripts/preflight.sh    # pre-demo check: relayer, balances, validator, undelivered payments
 ```
 
@@ -90,6 +91,46 @@ relayer had been down. We have not seen this during a live delivery, but nothing
 prevents it. The same recovery applies: `scripts/preflight.sh` lists the payment and
 `relayer/deliver.sh` delivers it. During a demo, keep other L1 traffic from this machine low
 (each open ops page re-reads the backing every 30 s).
+
+## Watchdog (run it during the demo)
+
+```bash
+caffeinate -s relayer/watchdog.sh   # foreground; Ctrl-C to stop. -s keeps the Mac awake on AC power
+tail -f relayer/watchdog.log        # in another terminal: every action, with UTC time
+```
+
+Every 60 s (`WATCHDOG_INTERVAL`):
+1. **Relayer up?** A stopped container is started again (`docker start`); a removed one is
+   started with `relayer/run.sh`; then it waits until the relayer API answers.
+2. **Every payment delivered?** It lists `UlakGateway`'s `PaymentSent` events from Routescan's
+   public log API (the public Fuji RPC cannot scan history) and, for each payment older than
+   45 s (`WATCHDOG_GRACE`; the relayer itself takes 2–4 s) that it has not yet seen delivered,
+   reads `messageReceived` on the L1 TeleporterMessenger. If it was not received, it runs
+   `relayer/deliver.sh <fuji tx>`. Delivered message IDs are kept in `relayer/.watchdog-delivered`,
+   so each payment costs one L1 read, once.
+3. **The L1 RPC limit.** All L1 reads of the watchdog and `deliver.sh` go through `relayer/l1.sh`:
+   at most one call every 10 s (`L1_MIN_GAP`), and after an error (HTTP 429 or other) it waits 30,
+   60, then 120 s before trying again. The relayer's own L1 calls are not counted.
+4. **Routescan cache.** A request with `toBlock=latest` came back from cache without the newest
+   payment for at least 12 minutes. The watchdog (and `scripts/preflight.sh`) asks up to the
+   current Fuji block instead, and checks that the listed payments add up to
+   `UlakGateway.totalPaidUsdc6`; if not, it logs that Routescan is behind.
+
+Runtime files (`watchdog.log`, `.watchdog-delivered`, `.l1-last-call`) are git-ignored
+(`relayer/.gitignore`).
+
+**Watchdog test, 2026-12-04 (UTC):**
+
+| Time | What happened |
+|---|---|
+| | Seller creates invoice 3, 0.01 USDC (L1 tx `0x856c2b56b66a04f12662ae555441fb21564ef55dcc5a8cca47b803f57d560a7f`) |
+| 18:44:11 | `relayer/run.sh stop` |
+| 18:44:15 | Buyer signs 0.01 USDC; the platform sends `UlakGateway.pay` (Fuji tx `0xbcee93a18fd4b9d9d965c0c6f217cd46ea539c313a01fa8039885770083fc35b`, Teleporter message `0x84af45ce…`) |
+| 18:44–18:56 | First watchdog runs, two bugs found and fixed: it did not recognise a removed container (`docker inspect` prints an empty line), and Routescan's cached `toBlock=latest` answer did not list the payment. The relayer restarted at 18:49 from the chain head and did not pick the payment up |
+| 18:57:47 | `relayer/run.sh stop` again; fixed watchdog started 18:57:51 |
+| 18:58:17 | Watchdog: "relayer container is gone: starting it", relayer API up |
+| 18:58:20 | Watchdog: "NOT DELIVERED after 846s: Fuji tx 0xbcee93a1…: running relayer/deliver.sh" |
+| 18:58:54 | Watchdog: "recovered". L1 delivery tx `0x72e4911b62df658394cb8713050df8f902004bf5a40a4eec74261f6cbded90e2` (block 23), `MessageExecuted`, invoice 3 **Paid** |
 
 ## Known problem
 

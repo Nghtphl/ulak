@@ -15,6 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 set -a; . ../.env; set +a
+. ./l1.sh # l1: throttled L1 reads (one per 10 s at most), waits on HTTP 429
 
 TX=${1:?usage: relayer/deliver.sh <fuji pay tx hash>}
 FUJI=${FUJI_RPC_URL:-https://api.avax-test.network/ext/bc/C/rpc}
@@ -33,19 +34,12 @@ warp_id=$(jq -r --arg a "$WARP" '[.logs[] | select((.address|ascii_downcase)==$a
 [ -n "$teleporter_id" ] && [ -n "$warp_id" ] || { echo "No Teleporter message in $TX" >&2; exit 1; }
 echo "Fuji block $block, Teleporter message $teleporter_id, Warp message $warp_id"
 
-# The managed L1 RPC rate-limits (HTTP 429) after a few calls per second, so every L1 read backs
-# off and retries instead of failing.
-received() {
-  local r
-  for wait in 0 10 20 40; do
-    sleep "$wait"
-    r=$(cast call "$TELEPORTER" "messageReceived(bytes32)(bool)" "$teleporter_id" --rpc-url "$L1" 2>/dev/null) && { echo "$r"; return; }
-    echo "L1 RPC busy (rate limit?), retrying in a moment..." >&2
-  done
-  echo "unknown"
-}
-if [ "$(received)" = "true" ]; then
+received() { l1 call "$TELEPORTER" "messageReceived(bytes32)(bool)" "$teleporter_id" || echo "unknown"; }
+first=$(received)
+if [ "$first" = "true" ]; then
   echo "Already delivered to the L1. Nothing to do."; exit 0
+elif [ "$first" != "false" ]; then
+  echo "Could not read the L1 ($L1_LAST_ERROR). Try again in a few minutes." >&2; exit 1
 fi
 
 code=$(curl -s -o /dev/null -w '%{http_code}' "$API/health" || true)
@@ -72,14 +66,15 @@ if [ "$status" != "200" ]; then
   echo "Last relayer log lines:" >&2; docker logs --tail 15 ulak-icm-relayer 2>&1 | cut -c1-300 >&2
   exit 1
 fi
+date +%s >"$L1_STAMP" # the relayer just read and wrote the L1: start our 10 s gap from here
 l1_tx=$(jq -r '."transaction-hash"' <<<"$out")
 echo "L1 delivery tx $l1_tx"
 
 ok=""
-for _ in $(seq 1 15); do [ "$(received)" = "true" ] && { ok=1; break; }; sleep 6; done
+for _ in $(seq 1 9); do [ "$(received)" = "true" ] && { ok=1; break; }; done # 10 s apart
 [ -n "$ok" ] || { echo "Not seen on the L1 after about 90 s; check $l1_tx" >&2; exit 1; }
 
-l1_receipt=$(cast receipt "$l1_tx" --json --rpc-url "$L1")
+l1_receipt=$(l1 receipt "$l1_tx" --json) || { echo "Could not read the L1 receipt of $l1_tx" >&2; exit 1; }
 if jq -e --arg t "$EXECUTED_TOPIC" --arg id "$teleporter_id" \
   'any(.logs[]; .topics[0]==$t and .topics[1]==$id)' <<<"$l1_receipt" >/dev/null; then
   echo "Delivered and executed: UlakMinter minted the payment and InvoiceBook applied it."
