@@ -1,6 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { useConnection } from "wagmi";
 import { usdcAbi } from "@/abi/external";
 import { FUJI_CHAIN_ID } from "@/config/chains";
@@ -12,21 +13,49 @@ import { getInvoice, isVerified } from "@/lib/data";
 import { readUsdcDomain } from "@/lib/domain";
 import { isUserRejection, rawError } from "@/lib/errors";
 import { isPayable, remainingUsdc6, statusName } from "@/lib/invoice";
-import { describe, isTerminal } from "@/lib/journey";
-import { buildAuthorization, payNonce, randomSalt, typedData } from "@/lib/pay";
+import type { Stage } from "@/lib/journey";
+import { SIGNATURE_TTL_SECONDS, buildAuthorization, payNonce, randomSalt, typedData } from "@/lib/pay";
 import { decodeRef } from "@/lib/ref";
 import { walletOn } from "@/lib/wallet-client";
 import { useJourney } from "@/hooks/useJourney";
-import { AddressLink, TxLink } from "./ExplorerLink";
+import { ConnectButton } from "./ConnectButton";
+import { AddressLink } from "./ExplorerLink";
+import { AmountInput } from "./form/AmountInput";
+import { Button } from "./form/Button";
+import { KycBadge } from "./form/KycBadge";
+import { SigningSummary } from "./form/SigningSummary";
+import { ChainBadge } from "./receipt/ChainBadge";
+import { Journey } from "./receipt/Journey";
+import { FailedOutcome, Outcome } from "./receipt/Outcome";
+import { Receipt, Rule, Tear } from "./receipt/Receipt";
+import { Stamp } from "./receipt/Stamp";
 import { Disabled, ErrorBox, Loading } from "./State";
 
 const bridgeStatus = getBridge();
 
 export function PayInvoice({ id }: { id: string }) {
-  if (!/^\d{1,20}$/.test(id)) return <ErrorBox message="This is not a valid invoice number." />;
-  if (!bridgeStatus.ok) return <Disabled reason={bridgeStatus.reason} />;
-  if (!contracts.kycGate || !l1Client) return <Disabled reason="Not deployed yet: KycGate address is missing." />;
+  if (!/^\d{1,20}$/.test(id)) return <NotFound text="This is not a valid invoice number." />;
+  const off = !bridgeStatus.ok ? bridgeStatus.reason : !contracts.kycGate || !l1Client ? "Not deployed yet: KycGate address is missing." : null;
+  if (off)
+    return (
+      <>
+        <h1>Pay invoice #{id}</h1>
+        <Disabled reason={off} />
+      </>
+    );
   return <PayInvoiceReady id={BigInt(id)} idText={id} />;
+}
+
+function NotFound({ text }: { text: string }) {
+  return (
+    <Receipt className="notfound">
+      <h1>Invoice not found</h1>
+      <p className="sub">{text}</p>
+      <Link className="btn btn-secondary" href="/#pay">
+        Try another invoice
+      </Link>
+    </Receipt>
+  );
 }
 
 function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
@@ -38,6 +67,10 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
   const { state, dispatch, fail, reset } = useJourney(idText, bridge);
   const [amountText, setAmountText] = useState<string | null>(null);
 
+  // The reducer does not keep where a failure happened; the receipt needs it to mark the right line.
+  // Failures after submission (C-Chain revert, no message) are placed from the tx hash instead.
+  const [failedAt, setFailedAt] = useState<Stage | undefined>(undefined);
+
   const invoice = useQuery({ queryKey: ["invoice", idText], queryFn: () => getInvoice(l1, book, id), refetchInterval: state.stage === "recorded" ? false : 15_000 });
   const inv = invoice.data;
   const sellerKyc = useQuery({ queryKey: ["kyc", inv?.seller], queryFn: () => isVerified(l1, kycGate, inv!.seller), enabled: !!inv && inv.status !== 0 });
@@ -48,34 +81,47 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
     enabled: !!address,
   });
 
+  // Once the L1 outcome arrives, read the invoice again so the stamp and balance are current.
+  const { refetch } = invoice;
+  useEffect(() => {
+    if (state.stage === "recorded") void refetch();
+  }, [state.stage, refetch]);
+
   const remaining = inv ? remainingUsdc6(inv) : 0n;
   const text = amountText ?? (inv ? formatUsdc(remaining) : "");
   // Same cap as /api/pay: the open balance, and at most MAX_PAYMENT_USDC6 per payment.
   const cap = remaining > 0n && remaining < MAX_PAYMENT_USDC6 ? remaining : MAX_PAYMENT_USDC6;
   const amount = useMemo(() => parseUsdc(text, { max: cap }), [text, cap]);
 
-  if (invoice.isPending) return <Loading what="the invoice" />;
-  if (invoice.isError) return <ErrorBox message="Could not read the invoice on the Ulak L1." raw={rawError(invoice.error)} />;
-  if (!inv || inv.status === 0) return <ErrorBox message={`Invoice ${idText} does not exist.`} />;
+  if (invoice.isPending)
+    return (
+      <div className="panel">
+        <Loading what="the invoice from Ulak L1" />
+      </div>
+    );
+  if (invoice.isError) return <ErrorBox message="Could not read the invoice on Ulak L1." raw={rawError(invoice.error)} />;
+  if (!inv || inv.status === 0) return <NotFound text="There is no invoice with this number on Ulak L1. Check the link your seller sent." />;
 
   const busy = state.stage === "signing" || state.stage === "signed";
   const tracking = state.stage !== "idle" && state.stage !== "rejected" && state.stage !== "failed";
   const blocker = !isPayable(inv)
     ? `The invoice is ${statusName(inv.status)}.`
     : sellerKyc.data === false
-      ? "The seller is not KYC-verified."
+      ? "The seller is not KYC-verified, so Ulak cannot take payments for this invoice yet."
       : status !== "connected"
-        ? "Connect your wallet."
+        ? "Connect a wallet to pay."
         : buyerKyc.data === false
-          ? "Your address is not KYC-verified on Ulak. Payments from it would be refunded, so paying is disabled."
+          ? "Your wallet is not KYC-verified on Ulak, so paying is disabled."
           : !amount.ok
-            ? amount.error
+            ? "Fix the amount first."
             : balance.data !== undefined && balance.data < amount.value
               ? `Your Fuji USDC balance (${formatUsdc(balance.data)}) is too low.`
               : null;
 
-  async function signAndPay() {
-    if (!amount.ok || !connector || !address || !bridge || !inv) return;
+  async function signAndPay(override?: bigint) {
+    const value = override ?? (amount.ok ? amount.value : null);
+    if (value === null || !connector || !address || !bridge || !inv) return;
+    setFailedAt(undefined);
     dispatch({ type: "SIGN_REQUESTED" });
     let payment;
     try {
@@ -85,7 +131,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
       const nonce = payNonce({
         invoiceId: id,
         seller: inv.seller,
-        amountUsdc6: amount.value,
+        amountUsdc6: value,
         salt,
         l1BlockchainId: L1_BLOCKCHAIN_ID,
         nativeTokenRemote: contracts.nativeTokenRemote!,
@@ -95,7 +141,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
       const auth = buildAuthorization({
         buyer: wallet.account.address,
         payRouter: contracts.payRouter!,
-        amountUsdc6: amount.value,
+        amountUsdc6: value,
         nonce,
         nowSeconds: BigInt(Math.floor(Date.now() / 1000)),
       });
@@ -112,98 +158,157 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
         signature,
       };
     } catch (err) {
-      return isUserRejection(err) ? dispatch({ type: "SIGN_REJECTED" }) : fail(err);
+      if (isUserRejection(err)) return dispatch({ type: "SIGN_REJECTED" });
+      setFailedAt("signing");
+      return fail(err);
     }
     dispatch({ type: "SIGNED" });
     try {
       const { txHash } = await bridge.submit(payment);
       dispatch({ type: "SUBMITTED", txHash });
     } catch (err) {
+      setFailedAt("signed");
       fail(err);
     }
   }
 
+  // Open balance after this payment, from the L1 event (the invoice read may lag behind it).
+  const o = state.outcome;
+  const remainingAfter = o?.kind === "applied" ? (inv.amountUsdc6 > o.applied.paidUsdc6 ? inv.amountUsdc6 - o.applied.paidUsdc6 : 0n) : remaining;
+  const ref = decodeRef(inv.ref);
+  const closed = !isPayable(inv);
+  const showJourney = state.stage !== "idle" && state.stage !== "rejected";
+
   return (
     <>
-      <section>
-        <h2>Invoice {idText}</h2>
-        <dl>
+      <Receipt as="section" className="inv-receipt" aria-labelledby="inv-title">
+        <div className="top">
+          <p className="from">
+            From <AddressLink address={inv.seller} chain="l1" short />
+            <br />
+            <KycBadge verified={sellerKyc.data} />
+          </p>
+          <Stamp status={inv.status} />
+        </div>
+        <h1 id="inv-title">Invoice #{idText}</h1>
+        <p className="due">
+          {formatUsdc(remaining)} <small>USDC due</small>
+        </p>
+        <Tear />
+        <dl className="meta">
+          <dt>Total</dt>
+          <dd className="num">{formatUsdc(inv.amountUsdc6)} USDC</dd>
+          <dt>Paid so far</dt>
+          <dd className="num">{formatUsdc(inv.paidUsdc6)} USDC</dd>
           <dt>Reference</dt>
-          <dd>{decodeRef(inv.ref) || "—"}</dd>
-          <dt>Seller</dt>
+          <dd className="mono">{ref || "—"}</dd>
+          <dt>Issued on</dt>
           <dd>
-            <AddressLink address={inv.seller} chain="l1" /> ({sellerKyc.data === undefined ? "checking KYC" : sellerKyc.data ? "KYC verified" : "not KYC-verified"})
+            <ChainBadge chain="l1" />
           </dd>
-          <dt>Amount</dt>
-          <dd>{formatUsdc(inv.amountUsdc6)} USDC</dd>
-          <dt>Paid</dt>
-          <dd>{formatUsdc(inv.paidUsdc6)} USDC</dd>
-          <dt>Open balance</dt>
-          <dd>{formatUsdc(remaining)} USDC</dd>
-          <dt>Status</dt>
-          <dd>{statusName(inv.status)}</dd>
         </dl>
-      </section>
+        <Rule />
+        <p className="pitch">You sign once. Ulak delivers the payment.</p>
+      </Receipt>
 
-      {!tracking && (
-        <section>
-          <h2>Pay</h2>
-          {address && (
+      {closed && !tracking && (
+        <section className="panel pay-panel" aria-label="Invoice closed">
+          {inv.status === 3 ? (
             <p>
-              Paying from <code>{address}</code>: {buyerKyc.data === undefined ? "checking KYC" : buyerKyc.data ? "KYC verified" : "not KYC-verified"}; Fuji USDC{" "}
-              {balance.data === undefined ? "…" : formatUsdc(balance.data)}
+              <strong>This invoice is paid.</strong> Nothing more is due. Keep this link as your receipt.
+            </p>
+          ) : (
+            <p>
+              <strong>This invoice was cancelled by the seller.</strong> It cannot be paid.
             </p>
           )}
-          <label>
-            Amount (USDC){" "}
-            <input inputMode="decimal" value={text} onChange={(e) => setAmountText(e.target.value)} disabled={busy} aria-invalid={!amount.ok} />
-          </label>
-          <p>You sign a USDC authorization on Fuji C-Chain (no gas). Ulak sends it and bridges the USDC to the invoice.</p>
-          <button onClick={signAndPay} disabled={!!blocker || busy}>
-            {busy ? "Waiting for the wallet..." : "Sign & pay"}
-          </button>
-          {blocker && <p data-state="disabled">{blocker}</p>}
         </section>
       )}
 
-      {state.stage !== "idle" && (
-        <section aria-live="polite">
-          <h2>Payment</h2>
-          <ol>
-            {(["signed", "submitted", "relayed", "recorded"] as const).map((s) => (
-              <li key={s} data-done={isDone(state.stage === "timeout" ? state.timedOutIn! : state.stage, s)}>
-                {s}
-              </li>
-            ))}
-          </ol>
-          <p data-state={state.stage === "failed" || state.stage === "rejected" ? "error" : state.stage === "recorded" ? "success" : "loading"}>
-            {describe(state, bridge?.refundsDeliverable ?? false)}
-          </p>
-          {state.txHash && (
-            <p>
-              Fuji tx: <TxLink hash={state.txHash} chain="fuji" />
+      {!closed && !tracking && (
+        <section className="panel pay-panel" aria-labelledby="pay-title">
+          <h2 id="pay-title">Pay with USDC</h2>
+          <div className="wallet-row">
+            <ConnectButton />
+            {address && <KycBadge verified={buyerKyc.data} />}
+            {address && balance.data !== undefined && <span className="sub num">Fuji USDC {formatUsdc(balance.data)}</span>}
+          </div>
+          {buyerKyc.data === false && (
+            <div className="note warn" role="alert">
+              <strong>This wallet is not KYC-verified on Ulak.</strong>
+              <p>Ulak refuses payments from unverified wallets before any USDC moves. Ask the seller to have this wallet verified, or pay from a verified one.</p>
+            </div>
+          )}
+          {sellerKyc.data === false && (
+            <div className="note warn" role="alert">
+              <strong>The seller is not KYC-verified.</strong>
+              <p>Ulak refuses payments to this invoice until the seller is verified again.</p>
+            </div>
+          )}
+          <AmountInput
+            id="amount"
+            label="Amount to pay"
+            value={text}
+            onChange={setAmountText}
+            disabled={busy}
+            error={text && !amount.ok ? amount.error : null}
+            hint={amount.ok && amount.value < remaining ? `Partial payment. ${formatUsdc(remaining - amount.value)} USDC will still be due.` : null}
+          />
+          <SigningSummary amount={amount.ok ? formatUsdc(amount.value) : null} to={contracts.payRouter!} validMinutes={Number(SIGNATURE_TTL_SECONDS / 60n)} />
+          <Button
+            variant="primary"
+            className="btn-wide"
+            onClick={() => signAndPay()}
+            disabled={!!blocker}
+            disabledReason={blocker}
+            loading={busy}
+            loadingText="Waiting for your signature…"
+          >
+            Sign &amp; pay {amount.ok ? `${formatUsdc(amount.value)} USDC` : ""}
+          </Button>
+          {state.stage === "rejected" && (
+            <p className="status" data-tone="warn" role="status">
+              You cancelled the signature in your wallet. Nothing was sent and nothing was charged.
             </p>
           )}
-          {state.messageId && (
-            <p>
-              Teleporter message: <code>{state.messageId}</code>
-            </p>
-          )}
-          {state.outcome && (
-            <p>
-              L1 tx: <TxLink hash={state.outcome.l1TxHash} chain="l1" />
-            </p>
-          )}
-          {(isTerminal(state) || state.stage === "timeout") && <button onClick={reset}>{state.stage === "recorded" ? "Make another payment" : "Start over"}</button>}
         </section>
+      )}
+
+      {showJourney && (
+        <Receipt as="section" className="receipt-out" aria-labelledby="journey-title" aria-live="polite">
+          <h2 id="journey-title">Payment receipt</h2>
+          <p className="sub" style={{ margin: ".2rem 0 0" }}>
+            Each stop links to its transaction.
+          </p>
+          <Tear />
+          <Journey state={state} lastProgress={state.stage === "failed" ? failedAt : undefined} />
+          {o && (
+            <Outcome
+              key={o.l1TxHash}
+              outcome={o}
+              invoiceId={idText}
+              remainingUsdc6={remainingAfter}
+              onPayRemaining={() => {
+                reset();
+                setAmountText(null);
+                void signAndPay(remainingAfter);
+              }}
+              onPayDifferent={() => {
+                reset();
+                setAmountText(formatUsdc(remainingAfter));
+              }}
+            />
+          )}
+          {state.stage === "failed" && (
+            <FailedOutcome
+              error={state.error}
+              onRetry={() => {
+                reset();
+              }}
+            />
+          )}
+        </Receipt>
       )}
     </>
   );
 }
-
-const ORDER = ["signing", "signed", "submitted", "relayed", "recorded"];
-function isDone(current: string, step: string) {
-  const c = ORDER.indexOf(current);
-  return c >= 0 && c >= ORDER.indexOf(step);
-}
-
