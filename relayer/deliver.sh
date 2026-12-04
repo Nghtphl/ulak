@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Delivers one Fuji -> Ulak L1 payment by hand, through our own relayer's /relay API.
+# Use it for a UlakGateway.pay that was sent while the relayer was down: the relayer starts
+# from the chain head (process-missed-blocks: false), so it never picks such a message up.
+#
+#   relayer/deliver.sh <fuji pay tx hash>
+#
+# Steps: read the Fuji receipt -> Teleporter message ID (SendCrossChainMessage topic 1) and
+# Warp message ID (Warp precompile log topic 2) -> skip if the L1 already received it ->
+# POST /relay {blockchain-id, message-id (the WARP ID), block-num} -> wait until the L1
+# TeleporterMessenger has it -> report whether UlakMinter executed it.
+# The relayer must be running (relayer/run.sh); its API listens on 127.0.0.1:8080.
+# Source: icm-relayer v1.8.4 relayer/api/relay_message.go (relayAPIHandler) and
+# relayer/message_coordinator.go (ProcessMessageID -> FetchWarpMessage).
+set -euo pipefail
+cd "$(dirname "$0")"
+set -a; . ../.env; set +a
+
+TX=${1:?usage: relayer/deliver.sh <fuji pay tx hash>}
+FUJI=${FUJI_RPC_URL:-https://api.avax-test.network/ext/bc/C/rpc}
+L1=${L1_RPC_URL:?L1_RPC_URL is not set in .env}
+API=${RELAYER_API:-http://127.0.0.1:8080}
+FUJI_C_ID=yH8D7ThNJkxmtkuv2jgBa4P1Rn3Qpr4pPr7QYNfcdoS6k6HWp
+TELEPORTER=0x253b2784c75e510dd0ff1da844684a1ac0aa5fcf
+WARP=0x0200000000000000000000000000000000000005
+EXECUTED_TOPIC=$(cast keccak "MessageExecuted(bytes32,bytes32)")
+
+receipt=$(cast receipt "$TX" --json --rpc-url "$FUJI")
+[ "$(jq -r .status <<<"$receipt")" = "0x1" ] || { echo "Fuji tx $TX failed or is unknown" >&2; exit 1; }
+block=$(cast to-dec "$(jq -r .blockNumber <<<"$receipt")")
+teleporter_id=$(jq -r --arg a "$TELEPORTER" '[.logs[] | select((.address|ascii_downcase)==$a)][0].topics[1] // empty' <<<"$receipt")
+warp_id=$(jq -r --arg a "$WARP" '[.logs[] | select((.address|ascii_downcase)==$a)][0].topics[2] // empty' <<<"$receipt")
+[ -n "$teleporter_id" ] && [ -n "$warp_id" ] || { echo "No Teleporter message in $TX" >&2; exit 1; }
+echo "Fuji block $block, Teleporter message $teleporter_id, Warp message $warp_id"
+
+# The managed L1 RPC rate-limits (HTTP 429) after a few calls per second, so every L1 read backs
+# off and retries instead of failing.
+received() {
+  local r
+  for wait in 0 10 20 40; do
+    sleep "$wait"
+    r=$(cast call "$TELEPORTER" "messageReceived(bytes32)(bool)" "$teleporter_id" --rpc-url "$L1" 2>/dev/null) && { echo "$r"; return; }
+    echo "L1 RPC busy (rate limit?), retrying in a moment..." >&2
+  done
+  echo "unknown"
+}
+if [ "$(received)" = "true" ]; then
+  echo "Already delivered to the L1. Nothing to do."; exit 0
+fi
+
+code=$(curl -s -o /dev/null -w '%{http_code}' "$API/health" || true)
+[ "$code" = "200" ] || [ "$code" = "503" ] || {
+  echo "Relayer API not reachable at $API (HTTP $code). Start it: relayer/run.sh" >&2; exit 1; }
+
+echo "Asking the relayer to deliver it..."
+body=$(jq -nc --arg c "$FUJI_C_ID" --arg m "$warp_id" --argjson b "$block" \
+  '{"blockchain-id":$c,"message-id":$m,"block-num":$b}')
+for attempt in 1 2 3; do
+  resp=$(curl -s -w '\n%{http_code}' -X POST -H 'Content-Type: application/json' -d "$body" "$API/relay")
+  status=$(tail -n1 <<<"$resp"); out=$(sed '$d' <<<"$resp")
+  [ "$status" = "200" ] && break
+  # The relayer itself reads the L1 first; a 429 there is temporary.
+  if docker logs --tail 3 ulak-icm-relayer 2>&1 | grep -q "429"; then
+    echo "The L1 RPC rate-limited the relayer (429); waiting 60 s (attempt $attempt of 3)..." >&2
+    sleep 60
+  else
+    break
+  fi
+done
+if [ "$status" != "200" ]; then
+  echo "Relayer answered HTTP $status: $out" >&2
+  echo "Last relayer log lines:" >&2; docker logs --tail 15 ulak-icm-relayer 2>&1 | cut -c1-300 >&2
+  exit 1
+fi
+l1_tx=$(jq -r '."transaction-hash"' <<<"$out")
+echo "L1 delivery tx $l1_tx"
+
+ok=""
+for _ in $(seq 1 15); do [ "$(received)" = "true" ] && { ok=1; break; }; sleep 6; done
+[ -n "$ok" ] || { echo "Not seen on the L1 after about 90 s; check $l1_tx" >&2; exit 1; }
+
+l1_receipt=$(cast receipt "$l1_tx" --json --rpc-url "$L1")
+if jq -e --arg t "$EXECUTED_TOPIC" --arg id "$teleporter_id" \
+  'any(.logs[]; .topics[0]==$t and .topics[1]==$id)' <<<"$l1_receipt" >/dev/null; then
+  echo "Delivered and executed: UlakMinter minted the payment and InvoiceBook applied it."
+else
+  echo "Delivered, but execution FAILED: Teleporter stored it (nothing minted, no money lost)." >&2
+  echo "Anyone can run it again with more gas: TeleporterMessenger.retryMessageExecution(" >&2
+  echo "  0x7fc93d85c6d62c5b2ac0b519c87010ea5294012d1e407030d6acd0021cac10d5 (Fuji C-Chain)," >&2
+  echo "  <TeleporterMessage from the MessageExecutionFailed event in $l1_tx>). See README §13." >&2
+  exit 2
+fi
