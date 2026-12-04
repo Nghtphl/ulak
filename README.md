@@ -91,25 +91,41 @@ and the explorer for verified source. If your project deploys nothing, write
 
 | Network | Contract / purpose | Address | Explorer link | Verified source |
 |---|---|---|---|---|
-| TODO: e.g. Avalanche Fuji | TODO | `0x…` | TODO | TODO: Yes / No |
+| Avalanche Fuji (43113) | **UlakGateway**: takes the buyer's one EIP-3009 USDC signature, locks the USDC, sends the payment to the L1 over Teleporter | `0x16A5dB1BAF6Bf30e6B242Bef6E4F35C5C11cEA74` | [Snowtrace](https://testnet.snowtrace.io/address/0x16A5dB1BAF6Bf30e6B242Bef6E4F35C5C11cEA74) | Yes (Routescan) |
+| Ulak L1 (362699) | **UlakMinter**: accepts messages from UlakGateway only, mints the same amount of native USDC-gas and pays the invoice in the same call | `0x80c3f22d43D517b4F69753E65fc0D054672EbBE2` | [Builder Hub](https://build.avax.network/explorer/fuji/362699/address/0x80c3f22d43D517b4F69753E65fc0D054672EbBE2)¹ | No verifier for this L1² |
+| Ulak L1 (362699) | **InvoiceBook** (`Rail.Minter`): invoices, partial payments, seller balances, refund queue | `0xBfC7f59bc16d70E5E964d3Bfba8AAa20D8099092` | [Builder Hub](https://build.avax.network/explorer/fuji/362699/address/0xBfC7f59bc16d70E5E964d3Bfba8AAa20D8099092)¹ | No verifier for this L1² |
+| Ulak L1 (362699) | **KycGate**: KYC-approved sellers and buyers | `0x2462d44976860B1ab93584E05B328968D9536147` | [Builder Hub](https://build.avax.network/explorer/fuji/362699/address/0x2462d44976860B1ab93584E05B328968D9536147)¹ | No verifier for this L1² |
+
+Avalanche's own contracts we call (not ours): TeleporterMessenger v1 `0x253b2784c75e510dD0fF1da844684a1aC0aa5fcf` on both chains, Circle USDC `0x5425890298aed601595a70AB815c96711a31Bc65` on Fuji.
+
+¹ Chain 362699 is not in Builder Hub's chain catalog, so its explorer pages open only for visitors who added the L1 in Builder Console. Anyone can read the same data with `cast receipt <tx> --rpc-url {L1 RPC from §3.3}`.
+² The Builder Hub verifier only accepts catalogued chains. Instead, `contracts/script/deploy/deploy.sh ow-l1-bytecode` deploys the same sources with the same constructor arguments on a local anvil and compares the runtime code: all three match.
 
 ### 3.2 Transactions the demo shows
 
+One real payment, end to end, on 2026-12-04 (UTC). Invoice 1 for 1.00 USDC, paid in two parts.
+
 | What happens | Network | Explorer link |
 |---|---|---|
-| TODO: e.g. user deposits 100 USDC into the vault | TODO | TODO |
+| Seller creates a 1.00 USDC invoice | Ulak L1 | [`0xabd57492…`](https://build.avax.network/explorer/fuji/362699/tx/0xabd57492a1cd9dca734f3821ec16e4274a5867b951bfaf4e12b73780d74e0433) |
+| Buyer signs 0.60 USDC once; the platform submits it, UlakGateway locks it and sends Teleporter message `0x5e2905e0…` | Fuji | [`0xc942b9ec…`](https://testnet.snowtrace.io/tx/0xc942b9ecb32e9c47ff89c7ba858199bc386ac371499a4e06fe29116f94985911) |
+| Our relayer delivers it ~4 s later: UlakMinter mints 0.60, InvoiceBook marks the invoice **Partial** | Ulak L1 | [`0xb2cb07cd…`](https://build.avax.network/explorer/fuji/362699/tx/0xb2cb07cd29e012902dfb655a6eb1e5ff24a262e9113c6138f9b1de6950839b66) |
+| Buyer signs the remaining 0.40 USDC; UlakGateway locks it and sends message `0x5179def9…` | Fuji | [`0x5066af0f…`](https://testnet.snowtrace.io/tx/0x5066af0fffcd94a3f6324f3739d55e1a6a970d53e470213a0a1a60ca2008b052) |
+| Relayer delivers it: invoice **Paid**, seller credited 1.00 USDC on the L1 | Ulak L1 | [`0x84ed5f1e…`](https://build.avax.network/explorer/fuji/362699/tx/0x84ed5f1e5e7b8641a90777f97613db3e24e5089bae9933ca3f8a90928e2b2524) |
+| Setup: operator locks 4.999947 USDC on C-Chain to back the L1 supply that existed before the bridge | Fuji | [`0x24bf9cae…`](https://testnet.snowtrace.io/tx/0x24bf9cae6b2999b2f21b5ee09b2b59b23f25ff534539e55a24ac9e51647a0f98) |
+| Setup: UlakMinter allowed to mint (nativeMinter `setEnabled`) | Ulak L1 | [`0x95811eea…`](https://build.avax.network/explorer/fuji/362699/tx/0x95811eea53ec82da51bb7402a69d8f9ec0f3b7629a2cea0e47f04550a24d7797) |
+
+After the demo: `UlakGateway.totalPaidUsdc6` = `UlakMinter.totalMintedUsdc6` = 1,000,000, and the USDC locked on C-Chain (5,999,947 usdc6 × 1e12) covers the whole spendable L1 supply (5,999,946,704,999,946,705 wei). `deploy.sh ow-status` and `ow-collateral` print these numbers live.
 
 ### 3.3 Own Avalanche L1
 
-<!-- Only if you claim the L1 bonus. Otherwise write "N/A: we run on C-Chain." -->
-
 | | |
 |---|---|
-| **Name / chain ID** | TODO |
-| **RPC URL** | TODO: must stay reachable through judging |
-| **Explorer** | TODO |
-| **Gas token, validators, allowlists** | TODO |
-| **Why not C-Chain** | TODO: the technical reason (own gas token, permissioned access, compliance, fee model, custom VM) |
+| **Name / chain ID** | Ulak, EVM chain ID 362699, blockchain ID `Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk`, subnet `2trTwiC4SQFZd9mNEr3juqUSzkC1y73qEWqSPMQjHnFejoQ6CP` (Fuji) |
+| **RPC URL** | `https://managed-nodes.avax.network/ext/bc/Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk/rpc` |
+| **Explorer** | [Builder Hub](https://build.avax.network/explorer/fuji/362699) (see note ¹ above) |
+| **Gas token, validators, allowlists** | Native coin = USDC (18 decimals), minted only by UlakMinter against USDC locked on C-Chain. One validator (Builder Console managed node, weight 100), validator manager on Fuji C-Chain. Precompiles: txAllowList (only allowlisted addresses send transactions), nativeMinter, rewardManager (fees go to the treasury), Warp (`requirePrimaryNetworkSigners: true`) |
+| **Why not C-Chain** | (1) Permissioned access: txAllowList lets only KYC-approved sellers and our relayer transact. (2) USDC as gas: nativeMinter mints the native coin 1:1 against USDC locked on C-Chain, so sellers are paid and pay fees in the same dollars and never need AVAX. (3) Fees go to the project treasury through rewardManager instead of being burned. |
 
 ## 4. Built at the event
 
