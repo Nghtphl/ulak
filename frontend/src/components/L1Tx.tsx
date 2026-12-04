@@ -16,11 +16,15 @@ import { Disabled, ErrorBox, Loading } from "./State";
 const nativeMinterAbi = [parseAbiItem("event NativeCoinMinted(address indexed sender, address indexed recipient, uint256 amount)")];
 const ABIS: Abi[] = [invoiceBookAbi as Abi, ulakMinterAbi as Abi, teleporterAbi as Abi, kycGateAbi as Abi, nativeMinterAbi as Abi];
 
+/** Event values as text; structs (e.g. a Teleporter message) as JSON with bigints as strings. */
+const show = (v: unknown): string =>
+  typeof v === "bigint" ? v.toString() : v !== null && typeof v === "object" ? JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x), 1) : String(v);
+
 function decode(log: Log): { name: string; args: [string, string][] } | null {
   for (const abi of ABIS) {
     try {
       const e = decodeEventLog({ abi, topics: log.topics, data: log.data });
-      const args = Object.entries((e.args ?? {}) as Record<string, unknown>).map(([k, v]) => [k, typeof v === "bigint" ? v.toString() : String(v)] as [string, string]);
+      const args = Object.entries((e.args ?? {}) as Record<string, unknown>).map(([k, v]) => [k, show(v)] as [string, string]);
       return { name: e.eventName ?? "?", args };
     } catch {}
   }

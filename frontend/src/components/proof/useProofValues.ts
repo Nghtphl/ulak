@@ -34,7 +34,8 @@ export function useProofValues(): ProofValues {
       return { ...b, block };
     },
     enabled: ready,
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
+    staleTime: 60_000,
   });
   const treasury = useQuery({
     queryKey: ["treasury"],
@@ -44,7 +45,8 @@ export function useProofValues(): ProofValues {
       return { address, wei, block };
     },
     enabled: !!l1Client,
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
+    staleTime: 60_000,
   });
 
   const notReady: ProofValue = { status: "missing", reason: "Not deployed in this build." };

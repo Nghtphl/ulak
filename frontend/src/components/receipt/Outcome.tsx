@@ -44,7 +44,9 @@ export function Outcome({ outcome: o, invoiceId, remainingUsdc6, onPayRemaining,
       <>
         {paid
           ? `Invoice #${invoiceId} is paid. Keep this link as your receipt.`
-          : `${usdc(remainingUsdc6)} USDC is still due on invoice #${invoiceId}.`}
+          : remainingUsdc6 > 0n
+            ? `${usdc(remainingUsdc6)} USDC is still due on invoice #${invoiceId}.`
+            : `Later payments settled the rest: invoice #${invoiceId} is now paid.`}
         {extra > 0n && ` ${usdc(extra)} USDC extra went to the refund queue (reason: Overpayment). ${REFUND_QUEUED_TEXT}`}
       </>
     );

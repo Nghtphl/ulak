@@ -167,7 +167,10 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
 
   // Open balance after this payment, from the L1 event (the invoice read may lag behind it).
   const o = state.outcome;
-  const remainingAfter = o?.kind === "applied" ? (inv.amountUsdc6 > o.applied.paidUsdc6 ? inv.amountUsdc6 - o.applied.paidUsdc6 : 0n) : remaining;
+  // A resumed older payment (?tx=) can be followed by later ones, so take the smaller of the
+  // balance right after this payment and the invoice's current balance.
+  const afterEvent = o?.kind === "applied" ? (inv.amountUsdc6 > o.applied.paidUsdc6 ? inv.amountUsdc6 - o.applied.paidUsdc6 : 0n) : remaining;
+  const remainingAfter = afterEvent < remaining ? afterEvent : remaining;
   const ref = decodeRef(inv.ref);
   const closed = !isPayable(inv);
   const showJourney = state.stage !== "idle" && state.stage !== "rejected";
