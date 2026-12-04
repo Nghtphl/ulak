@@ -208,7 +208,7 @@ valid answer; an empty row is not.
 | Layer | Technology | Why this choice |
 |---|---|---|
 | Contracts | Solidity 0.8.25 (EVM shanghai), Foundry, OpenZeppelin 5.7.0 | Same compiler and EVM target as icm-contracts v1.0.9, whose ICTT interfaces we implement; shanghai runs on both C-Chain and the L1 |
-| Frontend | TODO | TODO |
+| Frontend | Next.js 16 (App Router), React 19, wagmi 3 + viem 2, TanStack Query, Tailwind CSS 4 (theme and utilities, no preflight) with plain CSS for the receipt design, fonts via `next/font` (Fraunces, Source Sans 3, JetBrains Mono) | Injected wallets only, typed EIP-712 signing and L1 reads with viem; no UI or animation library: the receipt edges, stamp and printing effects are CSS, and every motion is off under reduced motion |
 | Backend / indexing | TODO | TODO |
 | Oracles / data | TODO | TODO |
 | AI / ML | TODO: model, provider, framework, or "N/A" | TODO |
@@ -342,6 +342,7 @@ TODO: a short tree of the important folders and files, e.g.
 | Feature | Status | Notes |
 |---|---|---|
 | TODO | ✅ Working / 🟡 Partial / 🧪 Mocked / ❌ Not started | TODO |
+| On-chain proof on the landing page (locked on C-Chain, supply on Ulak, treasury fees) | ❌ Not started (data) | The view is built; it shows "—" with the reason until UlakGateway is deployed and its reads are connected. The landing's receipt is labelled "Example receipt" and is not a real invoice. |
 | L1 genesis supply vs. ICTT collateral | 🟡 Partial (collateral not added yet) | The Ulak L1 genesis gave the owner 1,000,000 native. 999,995 were sent to `0x000000000000000000000000000000000000dEaD` in L1 tx `0xc18685f45f06514245ddd8096d7a3102a63919dc7d361029eca222108ff02d18` (chain 362699), so they can never be spent. The remaining 5 native will be backed by 5 USDC of collateral on the ICTT home (`INITIAL_RESERVE_IMBALANCE = 5e18`). 0.000053 native of fees from the first L1 tx was burned before the treasury became the fee recipient. |
 
 **Known limitations:** TODO
