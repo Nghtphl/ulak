@@ -85,6 +85,54 @@ contract InvoiceBookTest is Test {
         assertEq(address(book).balance, owed * SCALE, "book balance != seller credit + refunds");
     }
 
+    // ---- admin -------------------------------------------------------------------------
+
+    function test_RevertWhen_ZeroKycGate() public {
+        vm.expectRevert(InvoiceBook.InvalidConfig.selector);
+        new InvoiceBook(
+            owner,
+            IKycGate(address(0)),
+            InvoiceBook.Rail.Native,
+            address(remote),
+            HOME_ID,
+            tokenHome,
+            IERC20(address(0)),
+            REFUND_GAS
+        );
+    }
+
+    function test_RevertWhen_SetPayRouterZero() public {
+        InvoiceBook fresh = new InvoiceBook(
+            owner,
+            IKycGate(address(kyc)),
+            InvoiceBook.Rail.Native,
+            address(remote),
+            HOME_ID,
+            tokenHome,
+            IERC20(address(0)),
+            REFUND_GAS
+        );
+        vm.prank(owner);
+        vm.expectRevert(InvoiceBook.InvalidConfig.selector);
+        fresh.setPayRouter(address(0));
+    }
+
+    function test_SetRefundRequiredGasLimit() public {
+        vm.expectEmit(address(book));
+        emit InvoiceBook.RefundRequiredGasLimitSet(300_000);
+        vm.prank(owner);
+        book.setRefundRequiredGasLimit(300_000);
+        assertEq(book.refundRequiredGasLimit(), 300_000);
+
+        vm.prank(owner);
+        vm.expectRevert(InvoiceBook.InvalidConfig.selector);
+        book.setRefundRequiredGasLimit(0);
+
+        vm.prank(seller);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, seller));
+        book.setRefundRequiredGasLimit(1);
+    }
+
     // ---- invoices ----------------------------------------------------------------------
 
     function test_CreateInvoice() public {
