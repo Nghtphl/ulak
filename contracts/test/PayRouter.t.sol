@@ -19,9 +19,12 @@ contract PayRouterTest is Test {
     address internal treasury = makeAddr("treasury");
     address internal seller = makeAddr("seller");
     bytes32 internal constant SALT = keccak256("salt-1");
+    // Recommended limits (RemoteDeliveryGas.t.sol)
+    uint256 internal constant REQ = 310_000;
+    uint256 internal constant REC = 162_000;
 
     function setUp() public {
-        router = _deploy(L1_ID, remote, book, 400_000, 200_000);
+        router = _deploy(L1_ID, remote, book, REQ, REC);
     }
 
     function _deploy(bytes32 l1, address remote_, address book_, uint256 req, uint256 rec)
@@ -65,18 +68,20 @@ contract PayRouterTest is Test {
         assertTrue(n != router.payNonce(1, seller, 7_000_001, SALT), "amount");
         assertTrue(n != router.payNonce(1, seller, 7_000_000, bytes32("other")), "salt");
         assertTrue(
-            n != _deploy(keccak256("x"), remote, book, 2, 1).payNonce(1, seller, 7e6, SALT), "L1"
+            n != _deploy(keccak256("x"), remote, book, REQ, REC).payNonce(1, seller, 7e6, SALT),
+            "L1"
         );
         assertTrue(
-            n != _deploy(L1_ID, makeAddr("r2"), book, 2, 1).payNonce(1, seller, 7e6, SALT), "remote"
+            n != _deploy(L1_ID, makeAddr("r2"), book, REQ, REC).payNonce(1, seller, 7e6, SALT),
+            "remote"
         );
         assertTrue(
-            n != _deploy(L1_ID, remote, makeAddr("b2"), 2, 1).payNonce(1, seller, 7e6, SALT), "book"
+            n != _deploy(L1_ID, remote, makeAddr("b2"), REQ, REC).payNonce(1, seller, 7e6, SALT),
+            "book"
         );
         // Same config, different router address.
         assertTrue(
-            n != _deploy(L1_ID, remote, book, 400_000, 200_000).payNonce(1, seller, 7e6, SALT),
-            "router"
+            n != _deploy(L1_ID, remote, book, REQ, REC).payNonce(1, seller, 7e6, SALT), "router"
         );
     }
 
@@ -100,30 +105,50 @@ contract PayRouterTest is Test {
 
     function test_SetGasLimits() public {
         vm.prank(owner);
-        router.setGasLimits(500_000, 300_000);
-        assertEq(router.requiredGasLimit(), 500_000);
-        assertEq(router.recipientGasLimit(), 300_000);
+        router.setGasLimits(400_000, 200_000);
+        assertEq(router.requiredGasLimit(), 400_000);
+        assertEq(router.recipientGasLimit(), 200_000);
     }
 
+    /// @dev L-1: limits below the measured worst case are rejected.
     function test_RevertWhen_GasLimitsInvalid() public {
         vm.startPrank(owner);
+        // recipient below the measured worst receiveTokens path
         vm.expectRevert(PayRouter.InvalidGasLimits.selector);
-        router.setGasLimits(300_000, 300_000);
+        router.setGasLimits(1_000_000, 123_999);
+        // required does not leave the remote its overhead on top of recipient * 64/63
+        uint256 minRequired = (REC * 64) / 63 + router.MIN_REMOTE_OVERHEAD_GAS();
         vm.expectRevert(PayRouter.InvalidGasLimits.selector);
-        router.setGasLimits(300_000, 0);
+        router.setGasLimits(minRequired - 1, REC);
+        // the exact bounds are accepted
+        router.setGasLimits(minRequired, REC);
+        router.setGasLimits((uint256(124_000) * 64) / 63 + 107_000, 124_000);
         vm.stopPrank();
+        assertEq(router.recipientGasLimit(), 124_000);
+    }
+
+    function test_RevertWhen_ConstructorGasLimitsTooLow() public {
+        vm.expectRevert(PayRouter.InvalidGasLimits.selector);
+        _deploy(L1_ID, remote, book, 400_000, 100_000);
+    }
+
+    function test_SetGasLimits_EmitsEvent() public {
+        vm.expectEmit(address(router));
+        emit PayRouter.GasLimitsSet(REQ, REC);
+        vm.prank(owner);
+        router.setGasLimits(REQ, REC);
     }
 
     function test_RevertWhen_SetGasLimitsByNonOwner() public {
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, seller));
         vm.prank(seller);
-        router.setGasLimits(500_000, 300_000);
+        router.setGasLimits(REQ, REC);
     }
 
     function test_RevertWhen_ZeroConfig() public {
         vm.expectRevert(PayRouter.InvalidConfig.selector);
-        _deploy(L1_ID, remote, address(0), 2, 1);
+        _deploy(L1_ID, remote, address(0), REQ, REC);
         vm.expectRevert(PayRouter.InvalidConfig.selector);
-        _deploy(bytes32(0), remote, book, 2, 1);
+        _deploy(bytes32(0), remote, book, REQ, REC);
     }
 }

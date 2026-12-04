@@ -39,8 +39,8 @@ contract PayRouterForkTest is Test {
     address internal constant BOOK = address(0xB00C);
     address internal constant TREASURY_L1 = address(0x7EA5);
 
-    uint256 internal constant REQUIRED_GAS = 400_000;
-    uint256 internal constant RECIPIENT_GAS = 200_000;
+    uint256 internal constant REQUIRED_GAS = 310_000;
+    uint256 internal constant RECIPIENT_GAS = 162_000;
 
     MockERC20TokenHome internal home;
     PayRouter internal router;

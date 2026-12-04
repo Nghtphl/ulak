@@ -267,7 +267,7 @@ TODO: run command
 
 ```bash
 forge test                      # unit tests + Fuji fork test (uses FUJI_RPC_URL, falls back to the public RPC)
-forge test --isolate --match-contract ReceiveTokensGasTest -vv   # gas sizing for the ICTT call
+forge test --isolate --match-contract 'ReceiveTokensGasTest|RemoteDeliveryGasTest' -vv   # ICTT gas sizing: recipientGasLimit 162,000, requiredGasLimit 310,000
 ```
 
 They cover every function that moves funds, including the failure paths: `InvoiceBook` (native rail; the ERC-20 rail is kept for the C-Chain fallback plan and has no router today; refunds, withdraw), `PayRouter` (against the real Fuji USDC in a fork; the ICTT TokenHome is a test mock until it is deployed) and `KycGate`.
