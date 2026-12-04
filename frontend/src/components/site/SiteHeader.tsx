@@ -45,3 +45,21 @@ export function SiteHeader() {
     </header>
   );
 }
+
+/** Same header without the route-dependent parts; shown while the pathname streams in. */
+export function SiteHeaderFallback() {
+  return (
+    <header className="site">
+      <div className="site-in">
+        <Link className="logo" href="/">
+          Ulak
+        </Link>
+        <nav aria-label="Main">
+          <Link href="/seller">Seller</Link>
+          <Link href="/#pay">Pay an invoice</Link>
+          <Link href="/#how">How it works</Link>
+        </nav>
+      </div>
+    </header>
+  );
+}
