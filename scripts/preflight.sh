@@ -116,7 +116,9 @@ else
   fail "could not read UlakGateway.totalPaidUsdc6 / UlakMinter.totalMintedUsdc6"
 fi
 topic=$(cast keccak "PaymentSent(uint256,address,address,uint256,bytes32,bytes32)")
-logs=$(curl -s -m 20 "$ROUTESCAN?module=logs&action=getLogs&address=$ULAK_GATEWAY&topic0=$topic&fromBlock=0&toBlock=latest")
+# toBlock = current Fuji block: Routescan caches the answer for an identical URL ("latest").
+fhead=$(cast block-number --rpc-url "$FUJI" 2>/dev/null || echo 99999999)
+logs=$(curl -s -m 20 "$ROUTESCAN?module=logs&action=getLogs&address=$ULAK_GATEWAY&topic0=$topic&fromBlock=0&toBlock=$fhead")
 if [ "$(jq -r '.status // empty' <<<"$logs" 2>/dev/null)" = "1" ]; then
   total=0; missing=0
   while read -r tx data; do
