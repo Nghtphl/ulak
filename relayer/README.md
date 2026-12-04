@@ -23,5 +23,9 @@ relayer/run.sh stop     # stop and remove
 
 To relay **L1 → C-Chain** the relayer must collect BLS signatures from the L1 validators over
 P2P (staking port 9651). The L1's only validator (`NodeID-DoVSKN9mmH3KHtwvLmqaY2qX8EFxnzAyS`,
-weight 100) is a Builder Console managed node. It is not in the Fuji peer list and its IP is not
-published, so the relayer connects to 0 of 100 stake and never gets past startup.
+weight 100, active on the P-Chain) is a Builder Console managed node. The public Fuji API node's
+`info.peers` does not list it, and the `managed-nodes.avax.network` info API answers with a
+Cloudflare HTML page, so we have no IP for it. The relayer connects to 0 of 100 stake for the L1
+and does not get past startup. The Avalanche docs give the same symptom and cause ("The
+aggregator cannot connect to the validators", validator-manager/registration-flow): the staking
+port is not reachable, and the fix is on the validator side.
