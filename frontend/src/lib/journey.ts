@@ -83,6 +83,17 @@ export function reduce(s: JourneyState, e: JourneyEvent): JourneyState {
   }
 }
 
+/**
+ * A resumed tx (?tx= or localStorage) must pay the invoice on the page. Returns the reason to drop
+ * it, or null when it does. Without this, any payment's receipt could be shown as this invoice's.
+ */
+export function receiptMismatch(paidInvoiceId: bigint | null, pageInvoiceId: string): string | null {
+  if (paidInvoiceId === null) return "The transaction in this link is not a payment to an Ulak invoice, so it was ignored.";
+  if (paidInvoiceId.toString() !== BigInt(pageInvoiceId).toString())
+    return `The transaction in this link pays invoice #${paidInvoiceId}, not this invoice, so it was ignored.`;
+  return null;
+}
+
 export const isTerminal = (s: JourneyState) => s.stage === "recorded" || s.stage === "failed" || s.stage === "rejected";
 
 /** One line for the UI. `refundsDeliverable` is false in oneway mode. */

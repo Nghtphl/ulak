@@ -27,6 +27,7 @@ function adapter(received: boolean, logBlock: bigint | null) {
     teleporter: TELEPORTER,
     l1BlockchainId: pad("0x01", { size: 32 }),
     invoiceBook: BOOK,
+    payee: REMOTE,
     nativeTokenRemote: REMOTE,
     defaultFromBlock: 0n,
     chunk: 100n,

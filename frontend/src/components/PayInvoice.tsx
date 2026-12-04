@@ -66,7 +66,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
   const book = contracts.invoiceBook!;
   const kycGate = contracts.kycGate!;
   const { address, connector, status } = useConnection();
-  const { state, dispatch, fail, reset } = useJourney(idText, bridge);
+  const { state, dispatch, fail, reset, notice } = useJourney(idText, bridge);
   const [amountText, setAmountText] = useState<string | null>(null);
 
   // The reducer does not keep where a failure happened; the receipt needs it to mark the right line.
@@ -216,6 +216,12 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
         <Rule />
         <p className="pitch">You sign once. Ulak delivers the payment.</p>
       </Receipt>
+
+      {notice && (
+        <div className="note warn" role="status">
+          <p>{notice}</p>
+        </div>
+      )}
 
       {closed && !tracking && (
         <section className="panel pay-panel" aria-label="Invoice closed">

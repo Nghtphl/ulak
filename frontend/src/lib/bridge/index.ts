@@ -1,5 +1,6 @@
 // Picks the bridge adapter from config. Adding a bridge or an L1 = a new adapter + a case here.
 import { TELEPORTER_MESSENGER, payTarget } from "@/config/contracts";
+import { payeeOf } from "../pay";
 import { publicEnv } from "@/config/env";
 import { l1Client } from "../clients";
 import { createIcttAdapter } from "./ictt";
@@ -17,6 +18,7 @@ export function getBridge(): BridgeStatus {
     teleporter: TELEPORTER_MESSENGER,
     l1BlockchainId: t.target.l1BlockchainId,
     invoiceBook: t.target.invoiceBook,
+    payee: payeeOf(t.target),
     defaultFromBlock: publicEnv.invoiceBookDeployBlock,
     chunk: publicEnv.l1LogsChunk,
   };

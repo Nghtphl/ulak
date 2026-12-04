@@ -5,7 +5,7 @@
 import { getAbiItem, type Address, type Hex, type PublicClient, type TransactionReceipt } from "viem";
 import { teleporterAbi } from "@/abi/external";
 import { findLatestLog } from "../logs";
-import { decodeL1Outcome, messageIdFromLogs } from "./decode";
+import { decodeL1Outcome, messageIdFromLogs, paidInvoiceIdFromLogs } from "./decode";
 import type { BridgeAdapter, L1Outcome, SignedPayment } from "./types";
 
 export type TeleporterAdapterConfig = {
@@ -13,6 +13,8 @@ export type TeleporterAdapterConfig = {
   teleporter: Address;
   l1BlockchainId: Hex;
   invoiceBook: Address;
+  /** The contract that redeems the authorization and emits PaymentSent (UlakGateway / PayRouter). */
+  payee: Address;
   /** ictt only: its CallFailed events mean InvoiceBook reverted and ICTT paid the treasury. */
   nativeTokenRemote?: Address;
   /** Lower bound for the L1 search when no better block is known (InvoiceBook deploy block). */
@@ -43,6 +45,10 @@ export function createTeleporterAdapter(id: string, c: TeleporterAdapterConfig):
 
     messageIdFromReceipt(receipt: TransactionReceipt) {
       return messageIdFromLogs(receipt.logs, c.teleporter, c.l1BlockchainId);
+    },
+
+    invoiceIdFromReceipt(receipt: TransactionReceipt) {
+      return paidInvoiceIdFromLogs(receipt.logs, c.payee);
     },
 
     async findOutcome(messageId: Hex, opts?: { fromBlock?: bigint }): Promise<L1Outcome | null> {

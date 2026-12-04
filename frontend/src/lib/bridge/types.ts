@@ -52,6 +52,8 @@ export interface BridgeAdapter {
   submit(payment: SignedPayment): Promise<{ txHash: Hex }>;
   /** Cross-chain message id from the source-chain receipt, or null if there is none. */
   messageIdFromReceipt(receipt: TransactionReceipt): Hex | null;
+  /** Invoice id the source-chain tx paid (its PaymentSent), or null if it is not a payment. */
+  invoiceIdFromReceipt(receipt: TransactionReceipt): bigint | null;
   /** The L1 outcome for a message, or null while it is not delivered yet. */
   findOutcome(messageId: Hex, opts?: { fromBlock?: bigint }): Promise<L1Outcome | null>;
 }

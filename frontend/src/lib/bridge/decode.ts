@@ -3,9 +3,30 @@
 import { decodeEventLog, isAddressEqual, type Address, type Hex, type Log } from "viem";
 import { invoiceBookAbi } from "@/abi/invoiceBook";
 import { teleporterAbi, tokenTransferrerCallAbi } from "@/abi/external";
+import { payRouterAbi } from "@/abi/payRouter";
+import { ulakGatewayAbi } from "@/abi/ulakGateway";
 import type { L1Outcome, PaymentApplied, RefundQueued } from "./types";
 
 type Addrs = { invoiceBook: Address; nativeTokenRemote?: Address; teleporter: Address };
+
+/**
+ * Invoice id paid by a source-chain tx: the `PaymentSent` event of the payee (UlakGateway or
+ * PayRouter, both emit it with the invoice id first). null when the tx is not a payment of ours.
+ */
+export function paidInvoiceIdFromLogs(logs: readonly Pick<Log, "address" | "topics" | "data">[], payee: Address): bigint | null {
+  for (const log of logs) {
+    if (!isAddressEqual(log.address, payee)) continue;
+    for (const abi of [ulakGatewayAbi, payRouterAbi]) {
+      try {
+        const e = decodeEventLog({ abi, topics: log.topics as never, data: log.data });
+        if (e.eventName === "PaymentSent") return (e.args as { invoiceId: bigint }).invoiceId;
+      } catch {
+        // not this contract's PaymentSent
+      }
+    }
+  }
+  return null;
+}
 
 /** messageID of the Teleporter message the PayRouter / UlakGateway tx sent to `destination`. */
 export function messageIdFromLogs(

@@ -1,12 +1,12 @@
 "use client";
 // Drives the pure journey reducer with real I/O: Fuji receipt -> messageID -> L1 outcome.
 // The C-Chain tx hash is kept in localStorage (and ?tx= in the URL) so a reload resumes.
-import { useCallback, useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
 import type { Hex } from "viem";
 import type { BridgeAdapter } from "@/lib/bridge/types";
 import { fujiClient } from "@/lib/clients";
 import { readableError } from "@/lib/errors";
-import { initialJourney, reduce, type JourneyEvent } from "@/lib/journey";
+import { initialJourney, receiptMismatch, reduce, type JourneyEvent } from "@/lib/journey";
 
 const POLL_MS = 5_000;
 type EventInput = JourneyEvent extends infer E ? (E extends JourneyEvent ? Omit<E, "at"> : never) : never;
@@ -16,6 +16,16 @@ const storageKey = (invoiceId: string) => `ulak:pay:${invoiceId}`;
 export function useJourney(invoiceId: string, bridge: BridgeAdapter | null) {
   const [state, dispatchRaw] = useReducer(reduce, undefined, () => initialJourney(0));
   const dispatch = useCallback((e: EventInput) => dispatchRaw({ ...e, at: Date.now() } as JourneyEvent), []);
+  /** Why a resumed tx was dropped (it pays another invoice, or is not a payment). */
+  const [notice, setNotice] = useState<string | null>(null);
+
+  /** Drops the remembered tx of this invoice (localStorage and ?tx=). */
+  const forget = useCallback(() => {
+    localStorage.removeItem(storageKey(invoiceId));
+    const url = new URL(window.location.href);
+    url.searchParams.delete("tx");
+    window.history.replaceState(null, "", url);
+  }, [invoiceId]);
 
   // Resume from ?tx= or the last payment of this invoice in this browser.
   useEffect(() => {
@@ -44,7 +54,14 @@ export function useJourney(invoiceId: string, bridge: BridgeAdapter | null) {
       while (!stop) {
         try {
           const r = await fujiClient.getTransactionReceipt({ hash: state.txHash! });
-          if (!stop) dispatch({ type: "RECEIPT", success: r.status === "success", messageId: bridge.messageIdFromReceipt(r) });
+          if (stop) return;
+          const mismatch = r.status === "success" ? receiptMismatch(bridge.invoiceIdFromReceipt(r), invoiceId) : null;
+          if (mismatch) {
+            forget();
+            setNotice(mismatch);
+            return dispatch({ type: "RESET" });
+          }
+          dispatch({ type: "RECEIPT", success: r.status === "success", messageId: bridge.messageIdFromReceipt(r) });
           return;
         } catch {
           // not mined yet (or unknown): keep polling
@@ -55,7 +72,7 @@ export function useJourney(invoiceId: string, bridge: BridgeAdapter | null) {
     return () => {
       stop = true;
     };
-  }, [waitingFor, state.txHash, bridge, dispatch]);
+  }, [waitingFor, state.txHash, bridge, dispatch, invoiceId, forget]);
 
   // relayed -> L1 outcome
   useEffect(() => {
@@ -86,12 +103,10 @@ export function useJourney(invoiceId: string, bridge: BridgeAdapter | null) {
 
   const fail = useCallback((err: unknown) => dispatch({ type: "FAILED", error: readableError(err) }), [dispatch]);
   const reset = useCallback(() => {
-    localStorage.removeItem(storageKey(invoiceId));
-    const url = new URL(window.location.href);
-    url.searchParams.delete("tx");
-    window.history.replaceState(null, "", url);
+    forget();
+    setNotice(null);
     dispatch({ type: "RESET" });
-  }, [invoiceId, dispatch]);
+  }, [forget, dispatch]);
 
-  return { state, dispatch, fail, reset };
+  return { state, dispatch, fail, reset, notice };
 }
