@@ -86,26 +86,48 @@ contract PayRouterForkTest is Test {
         assertEq(IERC20(address(USDC)).balanceOf(buyer), amount);
     }
 
+    function _digest(
+        address from,
+        address to,
+        uint256 value,
+        uint256 validAfter,
+        uint256 validBefore,
+        bytes32 nonce
+    ) internal view returns (bytes32) {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                IFiatTokenAdmin(address(USDC)).RECEIVE_WITH_AUTHORIZATION_TYPEHASH(),
+                from,
+                to,
+                value,
+                validAfter,
+                validBefore,
+                nonce
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", USDC.DOMAIN_SEPARATOR(), structHash));
+    }
+
+    function _signWindow(
+        uint256 pk,
+        address to,
+        uint256 value,
+        uint256 validAfter,
+        uint256 validBefore,
+        bytes32 nonce
+    ) internal view returns (bytes memory) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(
+            pk, _digest(vm.addr(pk), to, value, validAfter, validBefore, nonce)
+        );
+        return abi.encodePacked(r, s, v);
+    }
+
     function _sign(uint256 pk, address to, uint256 value, uint256 validBefore, bytes32 nonce)
         internal
         view
         returns (bytes memory)
     {
-        bytes32 structHash = keccak256(
-            abi.encode(
-                IFiatTokenAdmin(address(USDC)).RECEIVE_WITH_AUTHORIZATION_TYPEHASH(),
-                vm.addr(pk),
-                to,
-                value,
-                uint256(0),
-                validBefore,
-                nonce
-            )
-        );
-        bytes32 digest =
-            keccak256(abi.encodePacked("\x19\x01", USDC.DOMAIN_SEPARATOR(), structHash));
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, digest);
-        return abi.encodePacked(r, s, v);
+        return _signWindow(pk, to, value, 0, validBefore, nonce);
     }
 
     function _signedPay()
@@ -247,5 +269,105 @@ contract PayRouterForkTest is Test {
         vm.prank(relayer);
         vm.expectRevert("FiatTokenV2: invalid signature");
         router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
+    }
+
+    // (a) If the TokenHome reverts, the whole pay reverts and the buyer's authorization is NOT
+    // spent: receiveWithAuthorization is rolled back with it.
+    function test_Fork_RevertWhen_TokenHomeReverts_AuthorizationUnspent() public {
+        (bytes32 nonce, uint256 validBefore, bytes memory sig) = _signedPay();
+        vm.mockCallRevert(
+            address(home), abi.encodeWithSelector(home.sendAndCall.selector), "TokenHome: down"
+        );
+        vm.prank(relayer);
+        vm.expectRevert("TokenHome: down");
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
+
+        assertFalse(USDC.authorizationState(buyer, nonce), "authorization still usable");
+        assertEq(IERC20(address(USDC)).balanceOf(address(router)), 0);
+
+        vm.clearMockedCalls();
+        vm.prank(relayer);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        assertTrue(USDC.authorizationState(buyer, nonce));
+    }
+
+    // (b) validAfter in the future: not yet valid; works once the time has come.
+    function test_Fork_RevertWhen_ValidAfterInFuture() public {
+        bytes32 nonce = router.payNonce(INVOICE, seller, AMOUNT, SALT);
+        uint256 validAfter = block.timestamp + 10 minutes;
+        uint256 validBefore = block.timestamp + 1 hours;
+        bytes memory sig =
+            _signWindow(buyerPk, address(router), AMOUNT, validAfter, validBefore, nonce);
+
+        vm.prank(relayer);
+        vm.expectRevert("FiatTokenV2: authorization is not yet valid");
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, validAfter, validBefore, nonce, sig);
+
+        // FiatToken requires now > validAfter (strict).
+        vm.warp(validAfter);
+        vm.prank(relayer);
+        vm.expectRevert("FiatTokenV2: authorization is not yet valid");
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, validAfter, validBefore, nonce, sig);
+
+        vm.warp(validAfter + 1);
+        vm.prank(relayer);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, validAfter, validBefore, nonce, sig);
+    }
+
+    // (c) validBefore boundary: FiatToken requires now < validBefore (strict).
+    function test_Fork_ValidBeforeBoundary() public {
+        (bytes32 nonce, uint256 validBefore, bytes memory sig) = _signedPay();
+
+        vm.warp(validBefore);
+        vm.prank(relayer);
+        vm.expectRevert("FiatTokenV2: authorization is expired");
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
+
+        vm.warp(validBefore - 1);
+        vm.prank(relayer);
+        router.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        assertTrue(USDC.authorizationState(buyer, nonce));
+    }
+
+    // (d) ERC-1271 smart contract wallet as the buyer: FiatToken v2.2 checks contract signers
+    // with isValidSignature, so a wallet that approves the digest can pay.
+    function test_Fork_Erc1271WalletBuyer() public {
+        uint256 ownerPk = uint256(keccak256("ulak.fork-test.wallet-owner"));
+        MockErc1271Wallet wallet = new MockErc1271Wallet(vm.addr(ownerPk));
+        IFiatTokenAdmin admin = IFiatTokenAdmin(address(USDC));
+        vm.prank(admin.masterMinter());
+        admin.configureMinter(address(this), AMOUNT);
+        admin.mint(address(wallet), AMOUNT);
+
+        bytes32 nonce = router.payNonce(INVOICE, seller, AMOUNT, SALT);
+        uint256 validBefore = block.timestamp + 1 hours;
+        bytes32 digest = _digest(address(wallet), address(router), AMOUNT, 0, validBefore, nonce);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(ownerPk, digest);
+        bytes memory sig = abi.encodePacked(r, s, v);
+
+        vm.prank(relayer);
+        router.pay(INVOICE, seller, SALT, address(wallet), AMOUNT, 0, validBefore, nonce, sig);
+        assertEq(IERC20(address(USDC)).balanceOf(address(wallet)), 0);
+        assertEq(IERC20(address(USDC)).balanceOf(address(home)), AMOUNT);
+        assertTrue(USDC.authorizationState(address(wallet), nonce));
+    }
+}
+
+/// @notice TEST: minimal ERC-1271 wallet; a signature is valid if its owner signed the hash.
+contract MockErc1271Wallet {
+    address public immutable owner;
+
+    constructor(address owner_) {
+        owner = owner_;
+    }
+
+    function isValidSignature(bytes32 hash, bytes calldata signature)
+        external
+        view
+        returns (bytes4)
+    {
+        (bytes32 r, bytes32 s) = abi.decode(signature[:64], (bytes32, bytes32));
+        uint8 v = uint8(signature[64]);
+        return ecrecover(hash, v, r, s) == owner ? bytes4(0x1626ba7e) : bytes4(0xffffffff);
     }
 }
