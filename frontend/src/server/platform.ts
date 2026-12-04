@@ -6,13 +6,12 @@ import { privateKeyToAccount } from "viem/accounts";
 import { fuji, ulakL1 } from "@/config/chains";
 import { FUJI_USDC, L1_BLOCKCHAIN_ID, contracts } from "@/config/contracts";
 import { publicEnv } from "@/config/env";
-import { createMutex } from "./mutex";
+import { createPlatformSender } from "./send";
 import type { PayDeps } from "./pay";
 
 export type PlatformStatus = { ok: true; deps: PayDeps } | { ok: false; reason: string };
 
 let cached: PlatformStatus | undefined;
-const serialize = createMutex();
 
 export function platform(): PlatformStatus {
   if (cached) return cached;
@@ -37,7 +36,7 @@ export function platform(): PlatformStatus {
       fuji: fujiPublic,
       l1,
       account: account.address,
-      send: (request) => serialize(() => wallet.writeContract(request as Parameters<typeof wallet.writeContract>[0])),
+      send: createPlatformSender(wallet, account),
     },
   };
   return cached;
