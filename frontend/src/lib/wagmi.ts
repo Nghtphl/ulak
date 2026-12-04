@@ -3,6 +3,7 @@ import { createConfig, http } from "wagmi";
 import { injected } from "wagmi/connectors/injected";
 import { fuji, ulakL1 } from "@/config/chains";
 import { publicEnv } from "@/config/env";
+import { l1Transport } from "@/lib/clients";
 
 export const wagmiConfig = createConfig({
   chains: [fuji, ulakL1],
@@ -11,7 +12,8 @@ export const wagmiConfig = createConfig({
   transports: {
     [fuji.id]: http(publicEnv.fujiRpcUrl),
     // Without NEXT_PUBLIC_L1_RPC_URL the L1 parts of the UI are disabled (see l1Enabled).
-    [ulakL1.id]: http(publicEnv.l1RpcUrl || undefined),
+    // Reads go through /api/l1 in the browser (lib/clients.ts); the wallet sends transactions.
+    [ulakL1.id]: publicEnv.l1RpcUrl ? l1Transport() : http(undefined),
   },
   ssr: true,
 });

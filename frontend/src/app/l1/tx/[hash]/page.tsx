@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { L1Tx } from "@/components/L1Tx";
+
+export const metadata: Metadata = { title: "Ulak L1 transaction · Ulak" };
 
 export default function L1TxPage({ params }: PageProps<"/l1/tx/[hash]">) {
   return (

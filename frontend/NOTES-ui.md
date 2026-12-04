@@ -16,16 +16,13 @@ belongs to the one-way-bridge work). Format: file, change needed, why.
 | Authorization recipient in signing and in the summary | ✅ Ported in the merge | `payee: payeeOf(target)`; SigningSummary shows "UlakGateway 0x16A5…" in one-way mode. |
 | L1 explorer ("Chain Not Found") | ✅ Done | `/l1/tx/[hash]` reads the receipt from the L1 RPC; every L1 tx link goes there; L1 addresses are text + copy; Builder Hub is a secondary link (`config/chains.ts`). |
 
-## Open logic-layer need: L1 RPC rate limit (found 2026-12-04)
+## L1 RPC rate limit: solved with `/api/l1` (2026-12-05)
 
-The managed L1 node (`managed-nodes.avax.network/…/rpc`) answers HTTP 429 after a burst of about 20
-requests from one IP, and the 429 carries no `access-control-allow-origin`, so the browser reports it
-as a CORS error and the read fails until viem / TanStack retries succeed. Seen in the Playwright runs
-when pages load back to back (one /seller load alone reads KYC, ledger, balances and the proof).
-A juror clicking quickly through /seller, /pay and /l1/tx can hit it. The view already cut its own
-load (proof reads every 60 s, cached across pages). Still needed, outside the view: a batched L1
-transport (`http(url, { batch: true })` in `lib/clients.ts` and `lib/wagmi.ts`, once the node is
-confirmed to accept JSON-RPC batches) or a cached server read route, or a second RPC as fallback.
+The managed L1 node answers 429 after a burst of about 20 requests from one IP, without a CORS
+header, so the browser showed CORS errors and empty reads. Every browser L1 read now goes through
+`/api/l1` (`src/server/l1-read.ts`, README §11 "Limits the frontend works around"). Playwright runs
+without pauses, and three rounds of both suites in parallel on a production build, ended with no
+429 from the node.
 
 ## Decisions in the view (no logic changed)
 

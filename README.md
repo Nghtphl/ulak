@@ -394,7 +394,7 @@ Environment variables are listed in `frontend/.env.example`. Public ones (`NEXT_
 | `NEXT_PUBLIC_INVOICE_BOOK_DEPLOY_BLOCK` | After deploy | First L1 block scanned for invoice events |
 | `NEXT_PUBLIC_L1_LOGS_CHUNK` | No (default 2,000) | Blocks per `eth_getLogs` request on the L1 |
 | `PLATFORM_PRIVATE_KEY` | For `/api/pay` | Server-only, Fuji-only key that sends `pay` to the configured contract; mark it Sensitive on Vercel |
-| `FUJI_RPC_URL` / `L1_RPC_URL` | No | Server-side RPC overrides for `/api/pay` |
+| `FUJI_RPC_URL` / `L1_RPC_URL` | No | Server-side RPC overrides for `/api/pay`; `L1_RPC_URL` is also the node behind `/api/l1` (default `NEXT_PUBLIC_L1_RPC_URL`) |
 
 **Vercel:** import the repo, set **Root Directory = `frontend`**, framework Next.js, and add the variables above. `/api/pay` returns the transaction hash as soon as it is broadcast (no receipt wait); the browser follows the receipt and the L1 delivery itself.
 
@@ -404,7 +404,8 @@ Environment variables are listed in `frontend/.env.example`. Public ones (`NEXT_
 - The USDC EIP-712 domain uses chainId 43113, so the wallet is switched to Fuji before signing. The L1 (362699, native USDC with 18 decimals) is added with `wallet_addEthereumChain` when the wallet does not know it.
 - `/api/pay` checks the invoice on the L1 before it spends the buyer's authorization: Open or Partial, same seller, amount ≤ open balance, buyer and seller KYC-verified. Refunds cannot reach C-Chain yet, so a payment that would only be refunded is refused up front.
 - The rate limit (10 requests per minute per IP) and the send lock for the platform key are in memory, per server instance.
-- The L1 explorer links use `https://build.avax.network/explorer/fuji/362699/{tx,address}/…`. The routes exist, but the L1 is not in the Builder Hub chain registry, so a link only resolves for a visitor who added the L1 in Builder Console; others see "Chain Not Found" (`src/config/chains.ts`).
+- The managed L1 node answers HTTP 429 after a burst of requests from one IP (about 20), and its 429 has no CORS header, so a browser sees a CORS error. Every L1 read in the browser therefore goes through `/api/l1` (`src/server/l1-read.ts`): read methods only (`eth_call`, `eth_getLogs`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_blockNumber`, `eth_getBalance`, `eth_getBlockByNumber`, `eth_chainId`), JSON-RPC batches from viem, a cache (10 s for head-dependent answers, 10 minutes for answers fixed by a block at or below the head and for found receipts), identical requests joined, calls to the node paced (burst 10, then 4 per second), and on a 429 a retry with backoff; while the node refuses, the last answer (at most 10 minutes old) is served. Simulations before a write are never cached. The wallet sends transactions with the chain's own RPC, never through `/api/l1`. Per server instance, like the other limits; 600 requests per minute per IP.
+- L1 transaction links open the app's own `/l1/tx/<hash>` page, which reads the receipt from the L1. Builder Hub (`https://build.avax.network/explorer/fuji/362699/…`) is a secondary link: the L1 is not in its chain registry, so it resolves only for a visitor who added the L1 in Builder Console; others see "Chain Not Found" (`src/config/chains.ts`).
 
 ## 12. Project structure
 
