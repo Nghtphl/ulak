@@ -57,7 +57,8 @@ d("journey", () => {
   it("describes refunds by bridge mode", () => {
     const s = { ...initialJourney(), stage: "recorded" as const, outcome: { kind: "refunded" as const, l1TxHash: TX, refunds: [] } };
     expect(describeJourney(s, true)).toMatch(/will be sent back/);
-    expect(describeJourney(s, false)).toMatch(/stays queued/);
+    expect(describeJourney(s, false)).toMatch(/Queued: returns when the C-Chain exit opens\./);
+    expect(describeJourney(s, false)).not.toMatch(/Refunded|sent back/);
     expect(describeJourney({ ...s, outcome: { kind: "treasury", l1TxHash: TX, amount: 1n } }, true)).toMatch(/treasury/);
   });
 });

@@ -89,7 +89,7 @@ export const isTerminal = (s: JourneyState) => s.stage === "recorded" || s.stage
 export function describe(s: JourneyState, refundsDeliverable: boolean): string {
   const refundNote = refundsDeliverable
     ? "The refund is queued on the L1 and will be sent back to your C-Chain address."
-    : "The refund is queued on the L1. Refunds back to C-Chain are not running yet, so it stays queued.";
+    : "Queued: returns when the C-Chain exit opens.";
   switch (s.stage) {
     case "idle": return "Ready to sign.";
     case "signing": return "Confirm the signature in your wallet.";

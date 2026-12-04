@@ -214,6 +214,7 @@ function Withdraw({ disabled, onDone }: { disabled: boolean; onDone: () => void 
       <button disabled={disabled} onClick={() => w.run({ address: contracts.invoiceBook!, abi: invoiceBookAbi as Abi, functionName: "withdraw" })}>
         Withdraw to my L1 address
       </button>
+      <p>Paid out on Ulak L1.</p>
       <WriteStatus state={w.state} run={w.run} />
     </>
   );

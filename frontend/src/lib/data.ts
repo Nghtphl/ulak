@@ -1,10 +1,12 @@
 // L1 reads. Every function takes the client and addresses explicitly so it can be tested and
 // reused on the server (/api/pay pre-checks) and in the browser.
-import { getAbiItem, type Address, type PublicClient } from "viem";
+import { getAbiItem, parseAbiItem, type Address, type PublicClient } from "viem";
 import { invoiceBookAbi } from "@/abi/invoiceBook";
 import { kycGateAbi } from "@/abi/kycGate";
 import { txAllowListAbi } from "@/abi/external";
-import { TX_ALLOW_LIST } from "@/config/contracts";
+import { ulakGatewayAbi } from "@/abi/ulakGateway";
+import { ulakMinterAbi } from "@/abi/ulakMinter";
+import { L1_GENESIS_ALLOC_WEI, NATIVE_MINTER, TX_ALLOW_LIST } from "@/config/contracts";
 import { buildLedger, type LedgerRow } from "./csv";
 import type { Invoice } from "./invoice";
 import { scanLogs } from "./logs";
@@ -90,4 +92,43 @@ export async function sellerLedger(
   const timestamps = new Map<bigint, bigint>();
   await Promise.all([...blocks].map(async (n) => timestamps.set(n, (await c.getBlock({ blockNumber: n })).timestamp)));
   return buildLedger(input, timestamps);
+}
+
+/** subnet-evm nativeMinter event; topic 0x400cd392… checked against live L1 logs (2026-12-04). */
+const nativeCoinMinted = parseAbiItem("event NativeCoinMinted(address indexed sender, address indexed recipient, uint256 amount)");
+const DEAD: Address = "0x000000000000000000000000000000000000dEaD";
+/** Where the L1 burnt fees before the rewardManager sent them to the treasury. */
+const FEE_BURN: Address = "0x0100000000000000000000000000000000000000";
+
+export type Backing = {
+  /** UlakGateway on C-Chain: paid + collateral - released. */
+  lockedUsdc6: bigint;
+  paidUsdc6: bigint;
+  collateralUsdc6: bigint;
+  /** UlakMinter.totalMintedUsdc6 on the L1. */
+  mintedUsdc6: bigint;
+  /** Spendable L1 supply: genesis alloc + nativeMinter mints - balance(0x…dEaD) - balance(0x0100…0). */
+  supplyWei: bigint;
+};
+
+/** One-way bridge proof: USDC locked on C-Chain vs native supply on the L1 (same formula as deploy.sh ow-collateral). */
+export async function getBacking(
+  fuji: Reader,
+  l1: Reader & Pick<PublicClient, "getBlockNumber" | "getLogs" | "getBalance">,
+  a: { gateway: Address; minter: Address },
+  chunk: bigint,
+): Promise<Backing> {
+  const g = (functionName: "totalLockedUsdc6" | "totalPaidUsdc6" | "collateralUsdc6") =>
+    fuji.readContract({ address: a.gateway, abi: ulakGatewayAbi, functionName });
+  const [lockedUsdc6, paidUsdc6, collateralUsdc6, mintedUsdc6, mints, dead, burnt] = await Promise.all([
+    g("totalLockedUsdc6"),
+    g("totalPaidUsdc6"),
+    g("collateralUsdc6"),
+    l1.readContract({ address: a.minter, abi: ulakMinterAbi, functionName: "totalMintedUsdc6" }),
+    scanLogs(l1, { address: NATIVE_MINTER, event: nativeCoinMinted, fromBlock: 0n, chunk }),
+    l1.getBalance({ address: DEAD }),
+    l1.getBalance({ address: FEE_BURN }),
+  ]);
+  const minted = mints.reduce((sum, l) => sum + (l.args.amount ?? 0n), 0n);
+  return { lockedUsdc6, paidUsdc6, collateralUsdc6, mintedUsdc6, supplyWei: L1_GENESIS_ALLOC_WEI + minted - dead - burnt };
 }
