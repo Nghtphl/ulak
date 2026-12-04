@@ -1,7 +1,8 @@
 "use client";
+import { usdc } from "../format";
 import { useEffect, useRef } from "react";
 import type { L1Outcome } from "@/lib/bridge/types";
-import { NATIVE_PER_USDC6, formatUsdc } from "@/lib/amount";
+import { NATIVE_PER_USDC6 } from "@/lib/amount";
 import { refundReasonName } from "@/lib/invoice";
 import { Button } from "../form/Button";
 
@@ -38,13 +39,13 @@ export function Outcome({ outcome: o, invoiceId, remainingUsdc6, onPayRemaining,
     const extra = o.refunds.reduce((n, r) => n + r.amountUsdc6, 0n);
     const paid = o.applied.status === 3;
     partial = !paid && remainingUsdc6 > 0n;
-    title = paid ? "Paid in full" : `${formatUsdc(o.applied.appliedUsdc6)} USDC received`;
+    title = paid ? "Paid in full" : `${usdc(o.applied.appliedUsdc6)} USDC received`;
     body = (
       <>
         {paid
           ? `Invoice #${invoiceId} is paid. Keep this link as your receipt.`
-          : `${formatUsdc(remainingUsdc6)} USDC is still due on invoice #${invoiceId}.`}
-        {extra > 0n && ` ${formatUsdc(extra)} USDC extra went to the refund queue (reason: Overpayment). ${REFUND_QUEUED_TEXT}`}
+          : `${usdc(remainingUsdc6)} USDC is still due on invoice #${invoiceId}.`}
+        {extra > 0n && ` ${usdc(extra)} USDC extra went to the refund queue (reason: Overpayment). ${REFUND_QUEUED_TEXT}`}
       </>
     );
   } else if (o.kind === "refunded") {
@@ -52,11 +53,11 @@ export function Outcome({ outcome: o, invoiceId, remainingUsdc6, onPayRemaining,
     const total = o.refunds.reduce((n, r) => n + r.amountUsdc6, 0n);
     const reason = refundReasonName(o.refunds[0]?.reason ?? -1);
     title = "Payment not applied: refund queued";
-    body = `${REASON[reason] ?? "The invoice could not take the payment"}, so ${formatUsdc(total)} USDC went to the refund queue on Ulak L1 (reason: ${reason}). ${REFUND_QUEUED_TEXT}`;
+    body = `${REASON[reason] ?? "The invoice could not take the payment"}, so ${usdc(total)} USDC went to the refund queue on Ulak L1 (reason: ${reason}). ${REFUND_QUEUED_TEXT}`;
   } else if (o.kind === "treasury") {
     tone = "warn";
     title = "Delivered to the Ulak treasury";
-    body = `The invoice contract refused the payment, so ${formatUsdc(o.amount / NATIVE_PER_USDC6)} USDC went to the Ulak treasury on Ulak L1. Contact the seller.`;
+    body = `The invoice contract refused the payment, so ${usdc(o.amount / NATIVE_PER_USDC6)} USDC went to the Ulak treasury on Ulak L1. Contact the seller.`;
   } else if (o.kind === "executionFailed") {
     tone = "error";
     title = "Not executed on Ulak L1";
@@ -74,7 +75,7 @@ export function Outcome({ outcome: o, invoiceId, remainingUsdc6, onPayRemaining,
       {partial && (
         <div className="actions-row">
           <Button variant="primary" onClick={onPayRemaining}>
-            Pay the remaining {formatUsdc(remainingUsdc6)} USDC
+            Pay the remaining {usdc(remainingUsdc6)} USDC
           </Button>
           <button type="button" className="btn-link" onClick={onPayDifferent}>
             Pay a different amount

@@ -1,4 +1,5 @@
 "use client";
+import { usdc } from "./format";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
@@ -8,7 +9,7 @@ import { invoiceBookAbi } from "@/abi/invoiceBook";
 import { L1_CHAIN_ID } from "@/config/chains";
 import { contracts } from "@/config/contracts";
 import { publicEnv } from "@/config/env";
-import { NATIVE_PER_USDC6, formatUsdc, parseUsdc } from "@/lib/amount";
+import { NATIVE_PER_USDC6, parseUsdc } from "@/lib/amount";
 import { l1Client } from "@/lib/clients";
 import { toCsv } from "@/lib/csv";
 import { allowListRole, getInvoice, isVerified, sellerBalanceUsdc6, sellerLedger } from "@/lib/data";
@@ -131,11 +132,11 @@ function Dashboard({ seller }: { seller: Address }) {
           ) : a ? (
             <>
               <div className="v">
-                {formatUsdc(a.credit)} <span className="sub">USDC</span>
+                {usdc(a.credit)} <span className="sub">USDC</span>
               </div>
               <Withdraw credit={a.credit} onDone={refresh} />
               <p className="sub">
-                Gas on Ulak L1: <span className="num">{formatUsdc(a.gas / NATIVE_PER_USDC6)}</span> USDC
+                Gas on Ulak L1: <span className="num">{usdc(a.gas / NATIVE_PER_USDC6)}</span> USDC
                 {a.gas === 0n && ". You need a little to send transactions."}
               </p>
             </>
@@ -210,9 +211,9 @@ function InvoiceTable({ rows, freshId, onChanged }: { rows: Row[]; freshId: bigi
                 <tr key={String(r.id)} className={freshId === r.id ? "fresh" : undefined}>
                   <td>#{String(r.id)}</td>
                   <td className="mono">{r.ref || "—"}</td>
-                  <td className="num">{formatUsdc(total)}</td>
+                  <td className="num">{usdc(total)}</td>
                   <td>
-                    <span className="num">{paid !== undefined ? formatUsdc(paid) : "…"}</span>
+                    <span className="num">{paid !== undefined ? usdc(paid) : "…"}</span>
                     <div className="paidbar" aria-hidden="true">
                       <span style={{ "--p": `${pct}%` } as React.CSSProperties} />
                     </div>
@@ -318,7 +319,7 @@ function CreateInvoice({ blocked, onCreated }: { blocked: boolean; onCreated: (i
       return;
     }
     setCreated(null);
-    submitted.current = { amount: formatUsdc(parsed.value), ref };
+    submitted.current = { amount: usdc(parsed.value), ref };
     w.run({ address: contracts.invoiceBook!, abi: invoiceBookAbi as Abi, functionName: "createInvoice", args: [parsed.value, refHex] }, force);
   }
 
@@ -430,7 +431,7 @@ function Withdraw({ credit, onDone }: { credit: bigint; onDone: () => void }) {
         loadingText="Withdrawing…"
         onClick={() => w.run({ address: contracts.invoiceBook!, abi: invoiceBookAbi as Abi, functionName: "withdraw" })}
       >
-        {credit > 0n ? `Withdraw ${formatUsdc(credit)} USDC` : "Withdraw"}
+        {credit > 0n ? `Withdraw ${usdc(credit)} USDC` : "Withdraw"}
       </Button>
       <WriteStatus state={w.state} run={w.run} successText="Paid out on Ulak L1." />
     </>

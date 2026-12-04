@@ -1,4 +1,5 @@
-import { formatUsdc } from "@/lib/amount";
+
+import { usdc } from "../format";
 import { proofSentence, shortfall, type ProofValue, type ProofValues } from "./proof";
 
 function Cell({ label, v, linkText }: { label: string; v: ProofValue; linkText: string }) {
@@ -7,7 +8,7 @@ function Cell({ label, v, linkText }: { label: string; v: ProofValue; linkText: 
       <span className="k">{label}</span>
       {v.status === "ok" ? (
         <>
-          <span className="v">{formatUsdc(v.usdc6)}</span> <span className="sub">USDC</span>
+          <span className="v">{usdc(v.usdc6)}</span> <span className="sub">USDC</span>
           {v.block !== undefined && <span className="why">Read at block #{String(v.block)}</span>}
           {v.href && (
             <a href={v.href} target="_blank" rel="noreferrer">
@@ -40,7 +41,7 @@ export function ProofGrid({ values, className = "" }: { values: ProofValues; cla
         <Cell label="Supply on Ulak L1" v={values.supply} linkText="Ulak L1 explorer" />
         <Cell label="Fees to treasury" v={values.treasury} linkText="Treasury address" />
       </div>
-      {gap !== null && <p className={`proof-note ${className}`}>Collateral pending: {formatUsdc(gap)} USDC not locked yet.</p>}
+      {gap !== null && <p className={`proof-note ${className}`}>Collateral pending: {usdc(gap)} USDC not locked yet.</p>}
     </>
   );
 }

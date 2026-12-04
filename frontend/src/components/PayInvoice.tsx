@@ -1,4 +1,5 @@
 "use client";
+import { usdc } from "./format";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -6,7 +7,7 @@ import { useConnection } from "wagmi";
 import { usdcAbi } from "@/abi/external";
 import { FUJI_CHAIN_ID } from "@/config/chains";
 import { FUJI_USDC, L1_BLOCKCHAIN_ID, MAX_PAYMENT_USDC6, contracts } from "@/config/contracts";
-import { formatUsdc, parseUsdc } from "@/lib/amount";
+import { parseUsdc } from "@/lib/amount";
 import { getBridge } from "@/lib/bridge";
 import { fujiClient, l1Client } from "@/lib/clients";
 import { getInvoice, isVerified } from "@/lib/data";
@@ -88,7 +89,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
   }, [state.stage, refetch]);
 
   const remaining = inv ? remainingUsdc6(inv) : 0n;
-  const text = amountText ?? (inv ? formatUsdc(remaining) : "");
+  const text = amountText ?? (inv ? usdc(remaining) : "");
   // Same cap as /api/pay: the open balance, and at most MAX_PAYMENT_USDC6 per payment.
   const cap = remaining > 0n && remaining < MAX_PAYMENT_USDC6 ? remaining : MAX_PAYMENT_USDC6;
   const amount = useMemo(() => parseUsdc(text, { max: cap }), [text, cap]);
@@ -115,7 +116,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
           : !amount.ok
             ? "Fix the amount first."
             : balance.data !== undefined && balance.data < amount.value
-              ? `Your Fuji USDC balance (${formatUsdc(balance.data)}) is too low.`
+              ? `Your Fuji USDC balance (${usdc(balance.data)}) is too low.`
               : null;
 
   async function signAndPay(override?: bigint) {
@@ -192,14 +193,14 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
         </div>
         <h1 id="inv-title">Invoice #{idText}</h1>
         <p className="due">
-          {formatUsdc(remaining)} <small>USDC due</small>
+          {usdc(remaining)} <small>USDC due</small>
         </p>
         <Tear />
         <dl className="meta">
           <dt>Total</dt>
-          <dd className="num">{formatUsdc(inv.amountUsdc6)} USDC</dd>
+          <dd className="num">{usdc(inv.amountUsdc6)} USDC</dd>
           <dt>Paid so far</dt>
-          <dd className="num">{formatUsdc(inv.paidUsdc6)} USDC</dd>
+          <dd className="num">{usdc(inv.paidUsdc6)} USDC</dd>
           <dt>Reference</dt>
           <dd className="mono">{ref || "—"}</dd>
           <dt>Issued on</dt>
@@ -231,7 +232,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
           <div className="wallet-row">
             <ConnectButton />
             {address && <KycBadge verified={buyerKyc.data} />}
-            {address && balance.data !== undefined && <span className="sub num">Fuji USDC {formatUsdc(balance.data)}</span>}
+            {address && balance.data !== undefined && <span className="sub num">Fuji USDC {usdc(balance.data)}</span>}
           </div>
           {buyerKyc.data === false && (
             <div className="note warn" role="alert">
@@ -252,9 +253,9 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
             onChange={setAmountText}
             disabled={busy}
             error={text && !amount.ok ? amount.error : null}
-            hint={amount.ok && amount.value < remaining ? `Partial payment. ${formatUsdc(remaining - amount.value)} USDC will still be due.` : null}
+            hint={amount.ok && amount.value < remaining ? `Partial payment. ${usdc(remaining - amount.value)} USDC will still be due.` : null}
           />
-          <SigningSummary amount={amount.ok ? formatUsdc(amount.value) : null} to={contracts.payRouter!} validMinutes={Number(SIGNATURE_TTL_SECONDS / 60n)} />
+          <SigningSummary amount={amount.ok ? usdc(amount.value) : null} to={contracts.payRouter!} validMinutes={Number(SIGNATURE_TTL_SECONDS / 60n)} />
           <Button
             variant="primary"
             className="btn-wide"
@@ -264,7 +265,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
             loading={busy}
             loadingText="Waiting for your signature…"
           >
-            Sign &amp; pay {amount.ok ? `${formatUsdc(amount.value)} USDC` : ""}
+            Sign &amp; pay {amount.ok ? `${usdc(amount.value)} USDC` : ""}
           </Button>
           {state.stage === "rejected" && (
             <p className="status" data-tone="warn" role="status">
@@ -295,7 +296,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
               }}
               onPayDifferent={() => {
                 reset();
-                setAmountText(formatUsdc(remainingAfter));
+                setAmountText(usdc(remainingAfter));
               }}
             />
           )}

@@ -1,9 +1,10 @@
 "use client";
+import { usdc } from "./format";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { isAddress, type Address } from "viem";
 import { contracts } from "@/config/contracts";
-import { formatUsdc } from "@/lib/amount";
+
 import { l1Client } from "@/lib/clients";
 import { TX_ALLOW_LIST_ROLE, allowListRole, getRefunds, isVerified } from "@/lib/data";
 import { rawError } from "@/lib/errors";
@@ -103,7 +104,7 @@ function RefundQueue() {
                   <td>
                     <AddressLink address={r.buyer} chain="l1" short />
                   </td>
-                  <td className="num">{formatUsdc(r.amountUsdc6)}</td>
+                  <td className="num">{usdc(r.amountUsdc6)}</td>
                   <td>#{String(r.invoiceId)}</td>
                   <td className="mono">{refundReasonName(r.reason)}</td>
                   <td className="wide">{r.done ? "Sent from Ulak · awaiting relay to C-Chain" : REFUND_QUEUED_TEXT}</td>

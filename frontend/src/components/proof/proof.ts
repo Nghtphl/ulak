@@ -1,8 +1,9 @@
 // Values for the on-chain proof (landing) and the reserve strip (/seller, /pay).
+import { usdc } from "../format";
 // One-way bridge: "Locked on C-Chain" = UlakGateway.totalLockedUsdc6, "Supply on Ulak" = minted plus
 // the unbacked genesis supply, "Fees to treasury" = eth_getBalance(TREASURY). The gateway is not
 // deployed yet, so the data connection is added after the merge (see NOTES-ui.md).
-import { formatUsdc } from "@/lib/amount";
+
 
 export type ProofValue =
   | { status: "loading" }
@@ -24,7 +25,7 @@ export const PROOF_NOT_CONNECTED: ProofValues = {
 export function proofSentence(v: ProofValues): string {
   if (v.locked.status === "ok" && v.supply.status === "ok") {
     if (v.locked.usdc6 >= v.supply.usdc6) return "Every USDC on Ulak L1 is backed by USDC locked on C-Chain.";
-    return `Backing: ${formatUsdc(v.locked.usdc6)} of ${formatUsdc(v.supply.usdc6)} USDC locked on C-Chain.`;
+    return `Backing: ${usdc(v.locked.usdc6)} of ${usdc(v.supply.usdc6)} USDC locked on C-Chain.`;
   }
   return "Compare what is locked on C-Chain with what exists on Ulak L1.";
 }
