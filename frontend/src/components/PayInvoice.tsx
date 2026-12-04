@@ -95,13 +95,23 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
   const cap = remaining > 0n && remaining < MAX_PAYMENT_USDC6 ? remaining : MAX_PAYMENT_USDC6;
   const amount = useMemo(() => parseUsdc(text, { max: cap }), [text, cap]);
 
+  // The page keeps its heading while the invoice loads or cannot be read.
   if (invoice.isPending)
     return (
-      <div className="panel">
-        <Loading what="the invoice from Ulak L1" />
-      </div>
+      <>
+        <h1>Invoice #{idText}</h1>
+        <div className="panel">
+          <Loading what="the invoice from Ulak L1" />
+        </div>
+      </>
     );
-  if (invoice.isError) return <ErrorBox message="Could not read the invoice on Ulak L1." raw={rawError(invoice.error)} />;
+  if (invoice.isError)
+    return (
+      <>
+        <h1>Invoice #{idText}</h1>
+        <ErrorBox message="Could not read the invoice on Ulak L1." raw={rawError(invoice.error)} />
+      </>
+    );
   if (!inv || inv.status === 0) return <NotFound text="There is no invoice with this number on Ulak L1. Check the link your seller sent." />;
 
   const busy = state.stage === "signing" || state.stage === "signed";
