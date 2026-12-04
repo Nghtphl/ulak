@@ -1,17 +1,19 @@
 // POST /api/pay logic, kept free of Next.js so it can be tested with fake clients.
 // Order: validate -> recompute nonce from server config -> time window -> L1 pre-checks ->
-// authorization unused -> simulate PayRouter.pay -> send with the platform key -> return the
+// authorization unused -> simulate pay on the payee (PayRouter in ictt, UlakGateway in oneway;
+// same signature) -> send with the platform key -> return the
 // hash at once (no receipt wait: Vercel time limits).
 import { getAddress, type Address, type Hex, type PublicClient } from "viem";
 import { z } from "zod";
 import { payRouterAbi } from "@/abi/payRouter";
+import { ulakGatewayAbi } from "@/abi/ulakGateway";
 import { usdcAbi } from "@/abi/external";
 import { MAX_PAYMENT_USDC6, MIN_PAYMENT_USDC6 } from "@/config/contracts";
 import { formatUsdc } from "@/lib/amount";
 import { getInvoice, isVerified } from "@/lib/data";
 import { readableError, revertReason } from "@/lib/errors";
 import { isPayable, remainingUsdc6 } from "@/lib/invoice";
-import { payNonce } from "@/lib/pay";
+import { nonceFor, payeeOf, type PayTarget } from "@/lib/pay";
 
 const UINT256_MAX = (1n << 256n) - 1n;
 const uint = z
@@ -41,11 +43,8 @@ export type PayRequest = z.infer<typeof payRequestSchema>;
 export const MIN_VALIDITY_MARGIN_S = 30n;
 
 export type PayConfig = {
-  payRouter: Address;
-  invoiceBook: Address;
-  nativeTokenRemote: Address;
+  target: PayTarget;
   kycGate: Address;
-  l1BlockchainId: Hex;
   usdc: Address;
 };
 
@@ -76,16 +75,7 @@ export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
   if (p.value < MIN_PAYMENT_USDC6) return fail(400, "below_minimum", `The minimum payment is ${formatUsdc(MIN_PAYMENT_USDC6)} USDC.`);
   if (p.value > MAX_PAYMENT_USDC6) return fail(400, "above_maximum", `The maximum payment is ${formatUsdc(MAX_PAYMENT_USDC6)} USDC.`);
 
-  const expected = payNonce({
-    invoiceId: p.invoiceId,
-    seller: p.seller,
-    amountUsdc6: p.value,
-    salt: p.salt,
-    l1BlockchainId: c.l1BlockchainId,
-    nativeTokenRemote: c.nativeTokenRemote,
-    invoiceBook: c.invoiceBook,
-    payRouter: c.payRouter,
-  });
+  const expected = nonceFor(c.target, { invoiceId: p.invoiceId, seller: p.seller, amountUsdc6: p.value, salt: p.salt });
   if (expected !== p.nonce) return fail(400, "nonce_mismatch", "The signed nonce does not match this invoice, seller, amount and salt.");
 
   const now = d.nowSeconds();
@@ -96,7 +86,7 @@ export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
   // for refund is refused here, before the buyer's USDC moves. State can still change between
   // this read and delivery; the contracts handle that case with a refund.
   try {
-    const inv = await getInvoice(d.l1, c.invoiceBook, p.invoiceId);
+    const inv = await getInvoice(d.l1, c.target.invoiceBook, p.invoiceId);
     if (!isPayable(inv) || inv.seller !== p.seller) return fail(409, "invoice_not_payable", "This invoice is not open for payment, or the seller does not match.");
     const remaining = remainingUsdc6(inv);
     if (p.value > remaining) return fail(409, "overpayment", `The amount is more than the open balance (${formatUsdc(remaining)} USDC).`);
@@ -116,13 +106,12 @@ export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
 
   let request: unknown;
   try {
-    const sim = await d.fuji.simulateContract({
-      account: d.account,
-      address: c.payRouter,
-      abi: payRouterAbi,
-      functionName: "pay",
-      args: [p.invoiceId, p.seller, p.salt, p.from, p.value, p.validAfter, p.validBefore, p.nonce, p.signature],
-    });
+    const args = [p.invoiceId, p.seller, p.salt, p.from, p.value, p.validAfter, p.validBefore, p.nonce, p.signature] as const;
+    const address = payeeOf(c.target);
+    const sim =
+      c.target.mode === "oneway"
+        ? await d.fuji.simulateContract({ account: d.account, address, abi: ulakGatewayAbi, functionName: "pay", args })
+        : await d.fuji.simulateContract({ account: d.account, address, abi: payRouterAbi, functionName: "pay", args });
     request = sim.request;
   } catch (err) {
     return fail(422, revertReason(err) ? "would_revert" : "simulation_failed", readableError(err));

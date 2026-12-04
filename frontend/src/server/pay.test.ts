@@ -3,29 +3,40 @@ import { ContractFunctionExecutionError, ContractFunctionRevertedError, encodeEr
 import { privateKeyToAccount } from "viem/accounts";
 import { payRouterAbi } from "@/abi/payRouter";
 import { FUJI_USDC, L1_BLOCKCHAIN_ID } from "@/config/contracts";
-import { buildAuthorization, payNonce, typedData, usdcDomain } from "@/lib/pay";
+import { ulakGatewayAbi } from "@/abi/ulakGateway";
+import { buildAuthorization, nonceFor, payeeOf, typedData, usdcDomain, type PayTarget } from "@/lib/pay";
 import { handlePay, type PayConfig, type PayDeps } from "./pay";
 import { createRateLimiter } from "./rate-limit";
 import { createMutex } from "./mutex";
 
-const config: PayConfig = {
-  payRouter: "0x5555555555555555555555555555555555555555",
-  invoiceBook: "0x3333333333333333333333333333333333333333",
-  nativeTokenRemote: "0x2222222222222222222222222222222222222222",
-  kycGate: "0x1111111111111111111111111111111111111111",
+const ICTT: PayTarget = {
+  mode: "ictt",
   l1BlockchainId: L1_BLOCKCHAIN_ID,
-  usdc: FUJI_USDC,
+  invoiceBook: "0x3333333333333333333333333333333333333333",
+  payRouter: "0x5555555555555555555555555555555555555555",
+  nativeTokenRemote: "0x2222222222222222222222222222222222222222",
 };
+const ONEWAY: PayTarget = {
+  mode: "oneway",
+  l1BlockchainId: L1_BLOCKCHAIN_ID,
+  invoiceBook: "0x3333333333333333333333333333333333333333",
+  gateway: "0x8888888888888888888888888888888888888888",
+  ulakMinter: "0x7777777777777777777777777777777777777777",
+};
+const base = { kycGate: "0x1111111111111111111111111111111111111111" as Address, usdc: FUJI_USDC };
+const config: PayConfig = { ...base, target: ICTT };
+const PAY_ROUTER = payeeOf(ICTT);
 const SELLER: Address = "0x6666666666666666666666666666666666666666";
 const NOW = 1_800_000_000n;
 const buyer = privateKeyToAccount(keccak256(toBytes("ulak.vectors.test-buyer")));
 const SALT: Hex = "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-async function signedBody(over: { value?: bigint; validBefore?: bigint; invoiceId?: bigint } = {}) {
+async function signedBody(over: { value?: bigint; validBefore?: bigint; invoiceId?: bigint; target?: PayTarget } = {}) {
   const value = over.value ?? 5_000_000n;
   const invoiceId = over.invoiceId ?? 42n;
-  const nonce = payNonce({ invoiceId, seller: SELLER, amountUsdc6: value, salt: SALT, ...{ l1BlockchainId: config.l1BlockchainId, nativeTokenRemote: config.nativeTokenRemote, invoiceBook: config.invoiceBook, payRouter: config.payRouter } });
-  const auth = buildAuthorization({ buyer: buyer.address, payRouter: config.payRouter, amountUsdc6: value, nonce, nowSeconds: NOW });
+  const target = over.target ?? ICTT;
+  const nonce = nonceFor(target, { invoiceId, seller: SELLER, amountUsdc6: value, salt: SALT });
+  const auth = buildAuthorization({ buyer: buyer.address, payee: payeeOf(target), amountUsdc6: value, nonce, nowSeconds: NOW });
   if (over.validBefore !== undefined) auth.validBefore = over.validBefore;
   const signature = await buyer.signTypedData(typedData(usdcDomain("USD Coin", "2", FUJI_USDC), auth));
   return {
@@ -36,12 +47,12 @@ async function signedBody(over: { value?: bigint; validBefore?: bigint; invoiceI
 
 type L1State = { status: number; seller: Address; amount: bigint; paid: bigint; buyerKyc: boolean; sellerKyc: boolean };
 
-function deps(o: { l1?: Partial<L1State>; used?: boolean; simulate?: () => Promise<unknown>; send?: () => Promise<Hex> } = {}) {
+function deps(o: { l1?: Partial<L1State>; used?: boolean; simulate?: () => Promise<unknown>; send?: () => Promise<Hex>; config?: PayConfig } = {}) {
   const l1s: L1State = { status: 1, seller: SELLER, amount: 10_000_000n, paid: 0n, buyerKyc: true, sellerKyc: true, ...o.l1 };
   const simulate = vi.fn(o.simulate ?? (async () => ({ request: { simulated: true } })));
   const send = vi.fn(o.send ?? (async () => "0x" + "ab".repeat(32) as Hex));
   const d: PayDeps = {
-    config,
+    config: o.config ?? config,
     nowSeconds: () => NOW,
     account: "0x06C0647365b8F2Ada40BbF8ca8eE9E66bfDFcad0",
     fuji: {
@@ -72,7 +83,7 @@ describe("handlePay", () => {
     const { d, simulate, send } = deps();
     const r = await handlePay(body, d);
     expect(r).toEqual({ status: 200, body: { txHash: "0x" + "ab".repeat(32) } });
-    expect(simulate).toHaveBeenCalledWith(expect.objectContaining({ account: d.account, address: config.payRouter, functionName: "pay" }));
+    expect(simulate).toHaveBeenCalledWith(expect.objectContaining({ account: d.account, address: PAY_ROUTER, functionName: "pay" }));
     expect(send).toHaveBeenCalledWith({ simulated: true });
   });
 
@@ -107,7 +118,7 @@ describe("handlePay", () => {
   it("L1 pre-checks refuse what would only be refunded", async () => {
     expect(code(await handlePay(body, deps({ l1: { status: 3 } }).d))).toBe("invoice_not_payable");
     expect(code(await handlePay(body, deps({ l1: { status: 0 } }).d))).toBe("invoice_not_payable");
-    expect(code(await handlePay(body, deps({ l1: { seller: config.payRouter } }).d))).toBe("invoice_not_payable");
+    expect(code(await handlePay(body, deps({ l1: { seller: PAY_ROUTER } }).d))).toBe("invoice_not_payable");
     expect(code(await handlePay(body, deps({ l1: { paid: 6_000_000n } }).d))).toBe("overpayment");
     expect(code(await handlePay(body, deps({ l1: { buyerKyc: false } }).d))).toBe("buyer_not_verified");
     expect(code(await handlePay(body, deps({ l1: { sellerKyc: false } }).d))).toBe("seller_not_verified");
@@ -149,5 +160,23 @@ describe("rate limit and mutex", () => {
     await expect(a).rejects.toThrow("a");
     expect(await b).toBe("b");
     expect(order).toEqual(["a", "b"]);
+  });
+});
+
+describe("handlePay, one-way bridge (UlakGateway)", () => {
+  const onewayConfig: PayConfig = { ...base, target: ONEWAY };
+
+  it("valid oneway request: simulates UlakGateway.pay with the gateway ABI and sends", async () => {
+    const body = await signedBody({ target: ONEWAY });
+    const { d, simulate, send } = deps({ config: onewayConfig });
+    const r = await handlePay(body, d);
+    expect(r.status).toBe(200);
+    expect(simulate).toHaveBeenCalledWith(expect.objectContaining({ address: ONEWAY.mode === "oneway" ? ONEWAY.gateway : "", abi: ulakGatewayAbi, functionName: "pay" }));
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("a PayRouter (ictt) nonce is refused by a oneway server, and the reverse", async () => {
+    expect(code(await handlePay(await signedBody({ target: ICTT }), deps({ config: onewayConfig }).d))).toBe("nonce_mismatch");
+    expect(code(await handlePay(await signedBody({ target: ONEWAY }), deps().d))).toBe("nonce_mismatch");
   });
 });

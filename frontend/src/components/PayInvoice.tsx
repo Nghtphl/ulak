@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useConnection } from "wagmi";
 import { usdcAbi } from "@/abi/external";
 import { FUJI_CHAIN_ID } from "@/config/chains";
-import { FUJI_USDC, L1_BLOCKCHAIN_ID, MAX_PAYMENT_USDC6, contracts } from "@/config/contracts";
+import { FUJI_USDC, MAX_PAYMENT_USDC6, contracts, payTarget } from "@/config/contracts";
 import { parseUsdc } from "@/lib/amount";
 import { getBridge } from "@/lib/bridge";
 import { fujiClient, l1Client } from "@/lib/clients";
@@ -15,7 +15,7 @@ import { readUsdcDomain } from "@/lib/domain";
 import { isUserRejection, rawError } from "@/lib/errors";
 import { isPayable, remainingUsdc6, statusName } from "@/lib/invoice";
 import type { Stage } from "@/lib/journey";
-import { SIGNATURE_TTL_SECONDS, buildAuthorization, payNonce, randomSalt, typedData } from "@/lib/pay";
+import { SIGNATURE_TTL_SECONDS, buildAuthorization, nonceFor, payeeOf, randomSalt, typedData } from "@/lib/pay";
 import { decodeRef } from "@/lib/ref";
 import { walletOn } from "@/lib/wallet-client";
 import { useJourney } from "@/hooks/useJourney";
@@ -33,10 +33,11 @@ import { Stamp } from "./receipt/Stamp";
 import { Disabled, ErrorBox, Loading } from "./State";
 
 const bridgeStatus = getBridge();
+const target = payTarget();
 
 export function PayInvoice({ id }: { id: string }) {
   if (!/^\d{1,20}$/.test(id)) return <NotFound text="This is not a valid invoice number." />;
-  const off = !bridgeStatus.ok ? bridgeStatus.reason : !contracts.kycGate || !l1Client ? "Not deployed yet: KycGate address is missing." : null;
+  const off = !bridgeStatus.ok ? bridgeStatus.reason : !target.ok ? target.reason : !contracts.kycGate || !l1Client ? "Not deployed yet: KycGate address is missing." : null;
   if (off)
     return (
       <>
@@ -121,7 +122,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
 
   async function signAndPay(override?: bigint) {
     const value = override ?? (amount.ok ? amount.value : null);
-    if (value === null || !connector || !address || !bridge || !inv) return;
+    if (value === null || !connector || !address || !bridge || !inv || !target.ok) return;
     setFailedAt(undefined);
     dispatch({ type: "SIGN_REQUESTED" });
     let payment;
@@ -129,19 +130,10 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
       const wallet = await walletOn(connector, FUJI_CHAIN_ID); // EIP-712 chainId is 43113
       const domain = await readUsdcDomain(fujiClient, FUJI_USDC);
       const salt = randomSalt();
-      const nonce = payNonce({
-        invoiceId: id,
-        seller: inv.seller,
-        amountUsdc6: value,
-        salt,
-        l1BlockchainId: L1_BLOCKCHAIN_ID,
-        nativeTokenRemote: contracts.nativeTokenRemote!,
-        invoiceBook: book,
-        payRouter: contracts.payRouter!,
-      });
+      const nonce = nonceFor(target.target, { invoiceId: id, seller: inv.seller, amountUsdc6: value, salt });
       const auth = buildAuthorization({
         buyer: wallet.account.address,
-        payRouter: contracts.payRouter!,
+        payee: payeeOf(target.target),
         amountUsdc6: value,
         nonce,
         nowSeconds: BigInt(Math.floor(Date.now() / 1000)),
@@ -255,7 +247,16 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
             error={text && !amount.ok ? amount.error : null}
             hint={amount.ok && amount.value < remaining ? `Partial payment. ${usdc(remaining - amount.value)} USDC will still be due.` : null}
           />
-          <SigningSummary amount={amount.ok ? usdc(amount.value) : null} to={contracts.payRouter!} validMinutes={Number(SIGNATURE_TTL_SECONDS / 60n)} />
+          <SigningSummary
+            amount={amount.ok ? usdc(amount.value) : null}
+            to={target.ok ? payeeOf(target.target) : contracts.payRouter!}
+            toName={target.ok && target.target.mode === "oneway" ? "UlakGateway" : "PayRouter"}
+            validMinutes={Number(SIGNATURE_TTL_SECONDS / 60n)} />
+          {target.ok && target.target.mode === "oneway" && (
+            <p className="sub" style={{ margin: "0 0 1rem" }}>
+              The USDC is locked on C-Chain and the same amount is paid to the invoice on Ulak L1.
+            </p>
+          )}
           <Button
             variant="primary"
             className="btn-wide"

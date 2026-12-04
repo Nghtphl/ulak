@@ -15,11 +15,15 @@ import {IKycGate} from "./interfaces/IKycGate.sol";
 /// @title InvoiceBook
 /// @notice B2B invoices settled in USDC. Sellers issue invoices; buyers pay them through
 /// `PayRouter` on C-Chain with one gasless signature.
-/// @dev The payment core (`_applyPayment`) does not know how the money arrived. Two rails
+/// @dev The payment core (`_applyPayment`) does not know how the money arrived. Three rails
 /// feed it, fixed per deployment:
 /// - `Rail.Native` (Ulak L1): USDC arrives as the L1's native gas token through ICTT
-///   `sendAndCall`, and `NativeTokenRemote` calls `receiveTokens`.
+///   `sendAndCall`, and `NativeTokenRemote` calls `receiveTokens`. For when L1 -> C-Chain
+///   messages can be signed (ICTT needs one to register).
 /// - `Rail.Erc20` (C-Chain fallback): `PayRouter` hands over USDC as an ERC-20 via `payErc20`.
+/// - `Rail.Minter` (Ulak L1, one-way bridge, in use): `UlakGateway` locks USDC on C-Chain and
+///   `UlakMinter` mints it here as native USDC and calls `receiveFromMinter`. Refunds cannot go
+///   back to C-Chain yet, so `refund` reverts and refunds stay queued.
 ///
 /// Accounting is always in USDC base units (6 decimals, `amountUsdc6`). On the native rail
 /// money in is `msg.value / 1e12` and money out is always `amountUsdc6 * 1e12`, so no
@@ -41,7 +45,8 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
 
     enum Rail {
         Native,
-        Erc20
+        Erc20,
+        Minter
     }
 
     /// @dev `None` marks an id that was never issued.
@@ -101,6 +106,10 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
 
     mapping(address account => bool) public isOperator;
 
+    /// @notice Minter rail: the UlakMinter on this L1. Set once, after it is deployed (it takes
+    /// this contract's address in its constructor).
+    address public minter;
+
     // ---- state -------------------------------------------------------------------------
 
     uint256 public nextInvoiceId = 1;
@@ -134,6 +143,7 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
     event PayRouterSet(address indexed payRouter);
     event OperatorSet(address indexed account, bool enabled);
     event RefundRequiredGasLimitSet(uint256 gasLimit);
+    event MinterSet(address indexed minter);
 
     // ---- errors ------------------------------------------------------------------------
 
@@ -154,9 +164,13 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
     error WrongTokenHome();
     error WrongRouter();
     error NotWholeUsdcUnit();
+    error NotMinter();
+    error MinterAlreadySet();
+    error RefundBridgeUnavailable();
 
     /// @param nativeTokenRemote_ / homeBlockchainId_ / tokenHome_ Native rail only, else zero.
     /// @param usdc_ ERC-20 rail only, else zero.
+    /// @dev Minter rail: every rail-specific argument is zero; the minter is set with `setMinter`.
     constructor(
         address initialOwner,
         IKycGate kyc_,
@@ -174,9 +188,14 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
                     || tokenHome_ == address(0) || address(usdc_) != address(0)
                     || refundRequiredGasLimit_ == 0
             ) revert InvalidConfig();
-        } else {
+        } else if (rail_ == Rail.Erc20) {
             if (
                 address(usdc_) == address(0) || nativeTokenRemote_ != address(0)
+                    || homeBlockchainId_ != bytes32(0) || tokenHome_ != address(0)
+            ) revert InvalidConfig();
+        } else {
+            if (
+                address(usdc_) != address(0) || nativeTokenRemote_ != address(0)
                     || homeBlockchainId_ != bytes32(0) || tokenHome_ != address(0)
             ) revert InvalidConfig();
         }
@@ -196,6 +215,15 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
         if (payRouter_ == address(0)) revert InvalidConfig();
         payRouter = payRouter_;
         emit PayRouterSet(payRouter_);
+    }
+
+    /// @notice Minter rail: set the UlakMinter. Once only.
+    function setMinter(address minter_) external onlyOwner {
+        if (RAIL != Rail.Minter) revert WrongRail();
+        if (minter != address(0)) revert MinterAlreadySet();
+        if (minter_ == address(0)) revert InvalidConfig();
+        minter = minter_;
+        emit MinterSet(minter_);
     }
 
     function setOperator(address account, bool enabled) external onlyOwner {
@@ -244,10 +272,11 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
         if (amountUsdc6 == 0) revert NothingToWithdraw();
         sellerBalanceUsdc6[msg.sender] = 0;
         emit Withdrawn(msg.sender, amountUsdc6);
-        if (RAIL == Rail.Native) {
-            Address.sendValue(payable(msg.sender), amountUsdc6 * SCALE);
-        } else {
+        if (RAIL == Rail.Erc20) {
             USDC.safeTransfer(msg.sender, amountUsdc6);
+        } else {
+            // Native and Minter rails: native USDC on the L1.
+            Address.sendValue(payable(msg.sender), amountUsdc6 * SCALE);
         }
     }
 
@@ -278,6 +307,22 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
         _applyPayment(invoiceId, seller, buyer, msg.value / SCALE);
     }
 
+    /// @notice Minter rail: a payment bridged by UlakGateway and minted by UlakMinter, which
+    /// sends the minted native USDC as `msg.value`. Only source checks revert; every business
+    /// error ends in the refund queue (a revert would undo the mint and leave the message failed
+    /// in Teleporter).
+    function receiveFromMinter(uint256 invoiceId, address seller, address buyer)
+        external
+        payable
+        nonReentrant
+    {
+        if (RAIL != Rail.Minter) revert WrongRail();
+        if (msg.sender != minter || msg.sender == address(0)) revert NotMinter();
+        if (msg.value == 0) revert ZeroAmount();
+        if (msg.value % SCALE != 0) revert NotWholeUsdcUnit();
+        _applyPayment(invoiceId, seller, buyer, msg.value / SCALE);
+    }
+
     /// @notice ERC-20 rail. Kept for the C-Chain fallback plan (decision point K2); no router
     /// calls it today. Pulls `amountUsdc6` USDC from `payRouter`.
     function payErc20(uint256 invoiceId, address seller, address buyer, uint256 amountUsdc6)
@@ -296,7 +341,10 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
     /// @notice Send a queued refund back to the buyer's C-Chain address. On the native rail
     /// it is bridged with `NativeTokenRemote.send`; the operator pays the L1 gas. Refunds never
     /// go to the buyer's L1 address: buyers are not on the txAllowList and could not move it.
+    /// On the Minter rail there is no way back to C-Chain yet: it reverts and the refund stays
+    /// queued, untouched, until an L1 -> C-Chain exit exists.
     function refund(uint256 refundId) external nonReentrant {
+        if (RAIL == Rail.Minter) revert RefundBridgeUnavailable();
         if (!isOperator[msg.sender]) revert NotOperator();
         Refund storage r = _refunds[refundId];
         if (r.done) revert RefundDone();

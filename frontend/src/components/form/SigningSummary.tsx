@@ -2,14 +2,14 @@ import type { Address } from "viem";
 import { AddressLink } from "../ExplorerLink";
 
 /** What the buyer is about to sign, in plain words, before the wallet opens. */
-export function SigningSummary({ amount, to, validMinutes }: { amount: string | null; to: Address; validMinutes: number }) {
+export function SigningSummary({ amount, to, toName, validMinutes }: { amount: string | null; to: Address; toName: string; validMinutes: number }) {
   return (
     <dl className="summary" aria-label="What you are signing">
       <dt>You authorize</dt>
       <dd className="num">{amount ? `${amount} USDC` : "—"}</dd>
       <dt>To</dt>
       <dd>
-        PayRouter <AddressLink address={to} chain="fuji" short />
+        {toName} <AddressLink address={to} chain="fuji" short />
       </dd>
       <dt>Network</dt>
       <dd>Avalanche Fuji C-Chain (43113)</dd>

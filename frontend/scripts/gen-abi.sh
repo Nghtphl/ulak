@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates src/abi/{invoiceBook,payRouter,kycGate}.ts from the Foundry build in ../contracts.
+# Regenerates src/abi/{invoiceBook,payRouter,kycGate,ulakGateway,ulakMinter}.ts from the Foundry build in ../contracts.
 # Needs Foundry locally; the generated files are committed (Vercel has no forge).
 #   npm run abi
 set -euo pipefail
@@ -17,3 +17,5 @@ gen() { # <Contract> <constName> <file>
 gen InvoiceBook invoiceBookAbi invoiceBook.ts
 gen PayRouter payRouterAbi payRouter.ts
 gen KycGate kycGateAbi kycGate.ts
+gen UlakGateway ulakGatewayAbi ulakGateway.ts
+gen UlakMinter ulakMinterAbi ulakMinter.ts

@@ -1,13 +1,13 @@
-// Pure decoders for the ICTT path. Logs are matched by emitter address first, so an event with
+// Pure decoders for both bridge paths (nativeTokenRemote only on ictt). Logs are matched by emitter address first, so an event with
 // the same signature from another contract is never taken for ours.
 import { decodeEventLog, isAddressEqual, type Address, type Hex, type Log } from "viem";
 import { invoiceBookAbi } from "@/abi/invoiceBook";
 import { teleporterAbi, tokenTransferrerCallAbi } from "@/abi/external";
 import type { L1Outcome, PaymentApplied, RefundQueued } from "./types";
 
-type Addrs = { invoiceBook: Address; nativeTokenRemote: Address; teleporter: Address };
+type Addrs = { invoiceBook: Address; nativeTokenRemote?: Address; teleporter: Address };
 
-/** messageID of the Teleporter message the PayRouter tx sent to `destination`. */
+/** messageID of the Teleporter message the PayRouter / UlakGateway tx sent to `destination`. */
 export function messageIdFromLogs(
   logs: readonly Pick<Log, "address" | "topics" | "data">[],
   teleporter: Address,
@@ -45,7 +45,7 @@ export function decodeL1Outcome(
         const e = decodeEventLog({ abi: teleporterAbi, topics, data: log.data });
         if (e.eventName === "MessageExecutionFailed" && e.args.messageID === messageId) executionFailed = true;
       } catch {}
-    } else if (isAddressEqual(log.address, a.nativeTokenRemote)) {
+    } else if (a.nativeTokenRemote && isAddressEqual(log.address, a.nativeTokenRemote)) {
       try {
         const e = decodeEventLog({ abi: tokenTransferrerCallAbi, topics, data: log.data });
         if (e.eventName === "CallFailed" && isAddressEqual(e.args.recipientContract, a.invoiceBook))

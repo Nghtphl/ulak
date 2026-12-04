@@ -4,10 +4,17 @@
   "project": {
     "name": "Ulak",
     "oneLiner": "Alıcı tek bir imza atar, ödemeyi Ulak ulaştırır.",
-    "tracks": ["payments", "infra"]
+    "tracks": [
+      "payments",
+      "infra"
+    ]
   },
   "team": [
-    { "name": "Yakup Bozkurt", "github": "Nghtphl", "role": "Full-stack" }
+    {
+      "name": "Yakup Bozkurt",
+      "github": "Nghtphl",
+      "role": "Full-stack"
+    }
   ],
   "links": {
     "repository": "https://github.com/Nghtphl/ulak",
@@ -15,22 +22,84 @@
     "liveDemo": "TODO: deployed frontend URL (Vercel or similar)",
     "pitchDeck": ""
   },
-  "network": "fuji",
-  "l1Bonus": false,
-  "l1": null,
+  "network": "l1",
+  "l1Bonus": true,
+  "l1": {
+    "name": "Ulak",
+    "chainId": 362699,
+    "rpcUrl": "https://managed-nodes.avax.network/ext/bc/Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk/rpc",
+    "explorer": "https://build.avax.network/explorer/fuji/362699",
+    "gasToken": "USDC",
+    "whyNotCChain": "A B2B payments chain needs three things C-Chain cannot give: (1) permissioned access: the txAllowList precompile lets only KYC-approved sellers and our relayer send transactions; (2) USDC as gas: the nativeMinter precompile mints the native coin 1:1 against USDC locked on C-Chain (UlakGateway), so sellers are paid and pay fees in the same dollars and never need AVAX; (3) fees go to the project treasury through the rewardManager precompile instead of being burned."
+  },
   "deployments": [
     {
-      "name": "TODO: contract name",
-      "role": "TODO: what it does in the product",
+      "name": "UlakGateway",
+      "role": "Takes the buyer's one EIP-3009 USDC signature, locks the USDC on C-Chain and sends the payment to the L1 over Teleporter (ICM)",
       "chainId": 43113,
-      "address": "0x0000000000000000000000000000000000000000",
-      "deployTx": "",
+      "address": "0x16A5dB1BAF6Bf30e6B242Bef6E4F35C5C11cEA74",
+      "deployTx": "0x5314428adb835bc285d4719649f6f3a4c90b88dda71125ccbf3c9c2242ba1574",
+      "verified": true
+    },
+    {
+      "name": "UlakMinter",
+      "role": "Receives the Teleporter message from UlakGateway only, mints the same amount of native USDC-gas (nativeMinter) and pays the invoice in the same call",
+      "chainId": 362699,
+      "address": "0x80c3f22d43D517b4F69753E65fc0D054672EbBE2",
+      "deployTx": "0xbb7ab6799dd2b674e92856a81cf7cf1c1305438646db37a5be037e538f540987",
+      "verified": false
+    },
+    {
+      "name": "InvoiceBook",
+      "role": "Invoices, partial payments, seller balances and the refund queue on the L1",
+      "chainId": 362699,
+      "address": "0xBfC7f59bc16d70E5E964d3Bfba8AAa20D8099092",
+      "deployTx": "0x763ae07b7ea8ec8f5da9c3f429c17bf7fe03ced604f60d08c0449d010a764e11",
+      "verified": false
+    },
+    {
+      "name": "KycGate",
+      "role": "List of KYC-approved sellers and buyers that InvoiceBook checks",
+      "chainId": 362699,
+      "address": "0x2462d44976860B1ab93584E05B328968D9536147",
+      "deployTx": "0xeea07a4a5f1c203effc581484ce9529e1becc26e201dc0954f2b1dc35441c660",
       "verified": false
     }
   ],
   "demoTransactions": [
-    { "what": "TODO: the user action this transaction shows", "chainId": 43113, "txHash": "" }
+    {
+      "what": "Seller creates a 1.00 USDC invoice on the Ulak L1",
+      "chainId": 362699,
+      "txHash": "0xabd57492a1cd9dca734f3821ec16e4274a5867b951bfaf4e12b73780d74e0433"
+    },
+    {
+      "what": "Buyer signs 0.60 USDC once; the platform submits it and UlakGateway locks it on C-Chain and sends it to the L1",
+      "chainId": 43113,
+      "txHash": "0xc942b9ecb32e9c47ff89c7ba858199bc386ac371499a4e06fe29116f94985911"
+    },
+    {
+      "what": "Relayer delivers it: UlakMinter mints 0.60 and InvoiceBook marks the invoice Partial",
+      "chainId": 362699,
+      "txHash": "0xb2cb07cd29e012902dfb655a6eb1e5ff24a262e9113c6138f9b1de6950839b66"
+    },
+    {
+      "what": "Buyer signs the remaining 0.40 USDC; UlakGateway locks it and sends it",
+      "chainId": 43113,
+      "txHash": "0x5066af0fffcd94a3f6324f3739d55e1a6a970d53e470213a0a1a60ca2008b052"
+    },
+    {
+      "what": "Relayer delivers it: the invoice is Paid and the seller is credited 1.00 USDC on the L1",
+      "chainId": 362699,
+      "txHash": "0x84ed5f1e5e7b8641a90777f97613db3e24e5089bae9933ca3f8a90928e2b2524"
+    },
+    {
+      "what": "Operator locks 4.999947 USDC on C-Chain to back the L1 supply that existed before the bridge",
+      "chainId": 43113,
+      "txHash": "0x24bf9cae6b2999b2f21b5ee09b2b59b23f25ff534539e55a24ac9e51647a0f98"
+    }
   ],
-  "mocked": [],
+  "mocked": [
+    "KYC provider: KYC is approved manually by the operator on testnet"
+  ],
   "aiTools": "Claude Code (Opus and Sonnet) with the Avalanche MCP server: smart contracts, Foundry tests, deploy and ICTT scripts, relayer setup, frontend, documentation. A second Claude Code session in read-only mode did independent security reviews of the contracts. Claude (chat) helped with research (Avalanche docs, Builder Console and avalanchego source), architecture decisions, review and the demo script."
 }

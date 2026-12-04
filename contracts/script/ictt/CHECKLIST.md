@@ -1,5 +1,7 @@
 # ICTT checklist: Fuji USDC → native USDC on the Ulak L1
 
+> **Status 2026-12-04:** the live payment path is the one-way bridge (`UlakGateway` → `UlakMinter`), because L1 → C-Chain messages cannot be relayed from this L1 (README §15). This checklist is kept for the ICTT rail on the roadmap (README §13).
+
 Every step needed to run ICTT (`ERC20TokenHome` on Fuji C-Chain, `NativeTokenRemote` on the Ulak L1),
 in order, with how to check it. Status is what was read from the chains on **2026-12-04**.
 Nothing here sends a transaction; the `ictt.sh` steps are dry runs unless `--broadcast` is given,
