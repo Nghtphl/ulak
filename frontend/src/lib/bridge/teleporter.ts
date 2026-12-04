@@ -1,16 +1,20 @@
-// ICTT adapter: PayRouter on Fuji -> ERC20TokenHome -> Teleporter -> NativeTokenRemote -> InvoiceBook.
+// Shared Teleporter adapter. Both bridge modes submit through /api/pay, find the message by the
+// Fuji SendCrossChainMessage, and read the outcome from the L1 delivery tx:
+//   ictt:   PayRouter -> ERC20TokenHome -> Teleporter -> NativeTokenRemote -> InvoiceBook
+//   oneway: UlakGateway -> Teleporter -> UlakMinter (nativeMinter) -> InvoiceBook
 import { getAbiItem, type Address, type Hex, type PublicClient, type TransactionReceipt } from "viem";
 import { teleporterAbi } from "@/abi/external";
 import { findLatestLog } from "../logs";
 import { decodeL1Outcome, messageIdFromLogs } from "./decode";
 import type { BridgeAdapter, L1Outcome, SignedPayment } from "./types";
 
-export type IcttConfig = {
+export type TeleporterAdapterConfig = {
   l1Client: Pick<PublicClient, "readContract" | "getBlockNumber" | "getLogs" | "getTransactionReceipt">;
   teleporter: Address;
   l1BlockchainId: Hex;
   invoiceBook: Address;
-  nativeTokenRemote: Address;
+  /** ictt only: its CallFailed events mean InvoiceBook reverted and ICTT paid the treasury. */
+  nativeTokenRemote?: Address;
   /** Lower bound for the L1 search when no better block is known (InvoiceBook deploy block). */
   defaultFromBlock: bigint;
   chunk: bigint;
@@ -21,9 +25,9 @@ export type IcttConfig = {
 
 const receiveEvent = getAbiItem({ abi: teleporterAbi, name: "ReceiveCrossChainMessage" });
 
-export function createIcttAdapter(c: IcttConfig): BridgeAdapter {
+export function createTeleporterAdapter(id: string, c: TeleporterAdapterConfig): BridgeAdapter {
   return {
-    id: "ictt",
+    id,
     refundsDeliverable: c.refundsDeliverable,
 
     async submit(payment: SignedPayment) {

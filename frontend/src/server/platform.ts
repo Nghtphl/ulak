@@ -4,7 +4,7 @@ import "server-only";
 import { createPublicClient, createWalletClient, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { fuji, ulakL1 } from "@/config/chains";
-import { FUJI_USDC, L1_BLOCKCHAIN_ID, contracts } from "@/config/contracts";
+import { FUJI_USDC, contracts, payTarget } from "@/config/contracts";
 import { publicEnv } from "@/config/env";
 import { createPlatformSender } from "./send";
 import type { PayDeps } from "./pay";
@@ -16,10 +16,11 @@ let cached: PlatformStatus | undefined;
 export function platform(): PlatformStatus {
   if (cached) return cached;
   const key = process.env.PLATFORM_PRIVATE_KEY;
-  const { payRouter, invoiceBook, nativeTokenRemote, kycGate } = contracts;
+  const { kycGate } = contracts;
+  const t = payTarget();
   const l1Url = process.env.L1_RPC_URL || publicEnv.l1RpcUrl;
   if (!key || !/^0x[0-9a-fA-F]{64}$/.test(key)) return (cached = { ok: false, reason: "Payments are not configured on this server." });
-  if (!payRouter || !invoiceBook || !nativeTokenRemote || !kycGate) return (cached = { ok: false, reason: "Not deployed yet: contract addresses are missing." });
+  if (!t.ok || !kycGate) return (cached = { ok: false, reason: "Not deployed yet: contract addresses are missing." });
   if (!l1Url) return (cached = { ok: false, reason: "The Ulak L1 RPC is not configured." });
 
   const account = privateKeyToAccount(key as Hex);
@@ -31,7 +32,7 @@ export function platform(): PlatformStatus {
   cached = {
     ok: true,
     deps: {
-      config: { payRouter, invoiceBook, nativeTokenRemote, kycGate, l1BlockchainId: L1_BLOCKCHAIN_ID, usdc: FUJI_USDC },
+      config: { target: t.target, kycGate, usdc: FUJI_USDC },
       nowSeconds: () => BigInt(Math.floor(Date.now() / 1000)),
       fuji: fujiPublic,
       l1,

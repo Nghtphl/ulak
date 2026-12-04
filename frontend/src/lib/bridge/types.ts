@@ -25,7 +25,7 @@ export type L1Outcome =
   | { kind: "applied"; l1TxHash: Hex; applied: PaymentApplied; refunds: RefundQueued[] }
   /** Nothing applied, the whole amount was queued for refund (KYC, invalid invoice, ...). */
   | { kind: "refunded"; l1TxHash: Hex; refunds: RefundQueued[] }
-  /** InvoiceBook.receiveTokens reverted; ICTT sent the funds to TREASURY_L1. */
+  /** ictt only: InvoiceBook.receiveTokens reverted; ICTT sent the funds to TREASURY_L1. */
   | { kind: "treasury"; l1TxHash: Hex; amount: bigint }
   /** Teleporter received the message but execution failed; it can be retried on the L1. */
   | { kind: "executionFailed"; l1TxHash: Hex }

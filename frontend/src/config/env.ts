@@ -16,9 +16,10 @@ function optionalBigint(value: string | undefined, fallback: bigint): bigint {
 }
 
 /**
- * ictt: payments go Fuji -> L1 and refunds come back L1 -> Fuji.
- * oneway: only Fuji -> L1 is relayed today, so refunds stay queued on the L1 (shown as such).
- * Both use the same contracts and the same ICTT adapter for payments.
+ * ictt: PayRouter + ICTT; payments go Fuji -> L1 and refunds come back L1 -> Fuji. Needs an L1 -> C
+ *   relayer, which cannot run against this L1 today (README §13).
+ * oneway (live): UlakGateway locks the USDC on Fuji, UlakMinter mints it on the L1. Only Fuji -> L1
+ *   is relayed, so refunds stay queued on the L1 until the C-Chain exit opens.
  */
 export type BridgeMode = "ictt" | "oneway";
 
@@ -41,6 +42,8 @@ export const publicEnv = {
   payRouter: optionalAddress(process.env.NEXT_PUBLIC_PAY_ROUTER),
   tokenHome: optionalAddress(process.env.NEXT_PUBLIC_TOKEN_HOME),
   nativeTokenRemote: optionalAddress(process.env.NEXT_PUBLIC_NATIVE_TOKEN_REMOTE),
+  ulakGateway: optionalAddress(process.env.NEXT_PUBLIC_ULAK_GATEWAY),
+  ulakMinter: optionalAddress(process.env.NEXT_PUBLIC_ULAK_MINTER),
   /**
    * Blocks per eth_getLogs request on the L1. subnet-evm's api-max-blocks-per-request defaults to 0
    * (no limit, Avalanche MCP docs_fetch /docs/nodes/chain-configs/avalanche-l1s/subnet-evm), but the

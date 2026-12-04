@@ -79,3 +79,29 @@ describe("decodeL1Outcome", () => {
     expect(decodeL1Outcome([refund(0, 1n, OTHER)], TX, MSG, addrs).kind).toBe("unknown");
   });
 });
+
+describe("decodeL1Outcome, one-way bridge (no NativeTokenRemote)", () => {
+  const oneway = { invoiceBook: BOOK, teleporter: TELEPORTER };
+  const MINTER: Address = "0x80c3f22d43D517b4F69753E65fc0D054672EbBE2";
+  const minted = makeLog(
+    [{ type: "event", name: "MintedForInvoice", inputs: [{ name: "invoiceId", type: "uint256", indexed: true }, { name: "buyer", type: "address", indexed: true }, { name: "amountUsdc6", type: "uint256", indexed: false }] }] as Abi,
+    "MintedForInvoice",
+    { invoiceId: 42n, buyer: BUYER, amountUsdc6: 5_000_000n },
+    MINTER,
+  );
+
+  it("UlakMinter delivery that pays the invoice", () => {
+    const o = decodeL1Outcome([minted, applied(3)], TX, MSG, oneway);
+    expect(o.kind).toBe("applied");
+    if (o.kind === "applied") expect(o.applied.status).toBe(3);
+  });
+
+  it("a delivery that only queues a refund (unverified buyer)", () => {
+    expect(decodeL1Outcome([minted, refund(0, 5_000_000n)], TX, MSG, oneway).kind).toBe("refunded");
+  });
+
+  it("never reports the ICTT treasury outcome without a NativeTokenRemote", () => {
+    const callFailed = makeLog(tokenTransferrerCallAbi as Abi, "CallFailed", { recipientContract: BOOK, amount: 1n }, REMOTE);
+    expect(decodeL1Outcome([callFailed], TX, MSG, oneway).kind).toBe("unknown");
+  });
+});
