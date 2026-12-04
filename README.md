@@ -41,7 +41,7 @@
 | **Event** | DeFi Hackathon · 4Vision × Team1 Türkiye · 2–5 Dec 2026 · Arkhaus İstanbul |
 | **Challenge / track** | TODO: Trading & Liquidity / Lending & Yield / Payments & Stablecoins / DeFi Infrastructure & Risk / Real-World Assets / Tokenization |
 | **Short description** | TODO: 2 to 3 sentences. The problem, what you built, why it matters. |
-| **Repository** | TODO: URL of this fork |
+| **Repository** | https://github.com/Nghtphl/ulak |
 | **Live demo** | TODO: URL of the deployed frontend that talks to your contracts (required; Vercel or similar, not localhost, not a tunnel) |
 | **Demo video** | TODO: 2.5 minutes at most (YouTube, Loom, Drive with public access) |
 | **Pitch deck** | TODO: link with public access, or "N/A" (optional) |
