@@ -259,6 +259,7 @@ TODO: run command
 | `VALIDATOR_MANAGER` | No | Validator Manager contract of the L1 |
 | `L1_OWNER_ADDRESS` / `L1_OWNER_PRIVATE_KEY` | Only if the L1 owner is not the deployer | Precompile admin on the L1 |
 | `TREASURY_ADDRESS` / `TREASURY_PRIVATE_KEY` | Address yes, key only to move treasury funds | L1 fee recipient (RewardManager) and ICTT fallback recipient |
+| `RELAYER_ADDRESS` / `RELAYER_PRIVATE_KEY` | For the ICM relayer | Key used only by our icm-relayer (`relayer/run.sh` passes it as `ACCOUNT_PRIVATE_KEY`); funded with native coin on the L1 (txAllowList Enabled) and AVAX on Fuji |
 | `INITIAL_RESERVE_IMBALANCE` | For ICTT setup | Unbacked native supply the remote declares (18 decimals); the home asks for the same amount of USDC as collateral |
 | `TOKEN_HOME` / `L1_TELEPORTER_REGISTRY` / `NATIVE_TOKEN_REMOTE` | Filled in during ICTT setup | Addresses created by `contracts/script/ictt/ictt.sh` |
 | TODO | Yes / No | TODO |
