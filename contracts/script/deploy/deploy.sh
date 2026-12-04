@@ -270,8 +270,11 @@ ow-collateral)
     "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"platform.getTx\",\"params\":{\"txID\":\"$L1_BLOCKCHAIN_ID\",\"encoding\":\"json\"}}" \
     https://api.avax-test.network/ext/bc/P | jq -r '.result.tx.unsignedTx.genesisData' | base64 -d \
     | python3 -c 'import json,sys; g=json.load(sys.stdin); print(sum(int(v.get("balance","0x0"),16) for v in g["alloc"].values()))')
+  # Only NativeCoinMinted (address indexed sender, address indexed recipient, uint256 amount);
+  # the precompile also emits RoleSet from the same address.
+  minted_topic=$(cast keccak "NativeCoinMinted(address,address,uint256)")
   mints=$(cast logs --address "$NATIVE_MINTER" --from-block 0 --to-block latest --rpc-url "$L1_RPC_URL" --json \
-    | python3 -c 'import json,sys; print(sum(int(l["data"],16) for l in json.load(sys.stdin)))')
+    | python3 -c 'import json,sys; t=sys.argv[1]; print(sum(int(l["data"],16) for l in json.load(sys.stdin) if l["topics"][0]==t))' "$minted_topic")
   dead=$(cast balance 0x000000000000000000000000000000000000dEaD --rpc-url "$L1_RPC_URL")
   burn=$(cast balance 0x0100000000000000000000000000000000000000 --rpc-url "$L1_RPC_URL")
   locked=0; minted=0
