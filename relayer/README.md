@@ -20,6 +20,8 @@ the Primary Network validators, which the relayer reaches. L1 → C-Chain messag
 relayer/run.sh          # start (detached, restarts unless stopped)
 relayer/run.sh logs     # follow logs
 relayer/run.sh stop     # stop and remove
+relayer/deliver.sh <tx> # deliver a payment sent while the relayer was down (see below)
+scripts/preflight.sh    # pre-demo check: relayer, balances, validator, undelivered payments
 ```
 
 ## Live status (2026-12-04)
@@ -31,19 +33,63 @@ relayer/run.sh stop     # stop and remove
 - `GET /health` (port 8080) returns **503**: its `network-all` check covers every tracked subnet,
   including the L1's, and the relayer cannot reach the L1 validator (0/100 stake, see below).
   `relayers-all` is `up`, and C-Chain → L1 delivery does not need the L1 validator, so this does
-  not affect payments. Watch the logs (`relayer/run.sh logs`), not `/health`.
+  not affect payments. `scripts/preflight.sh` reads `relayers-all` and the last delivery instead.
 - Budget: one delivery costs at most 803,092 gas on the L1 (upper bound,
   `OneWayDeliveryBudget.fork.t.sol`). The two live deliveries used 456,690 and 383,693 gas at
   1 gwei (0.00084 native together), so the 0.5 native covers several hundred deliveries.
 
-## Missed blocks are not processed
+## Missed blocks are not processed: deliver them by hand
 
 `process-missed-blocks` is `false`. On start, icm-relayer v1.8.4 catches up with `eth_getLogs` over
 200 blocks at a time (`MaxBlocksPerRequest = 200` in `vms/evm/subscriber.go`), and the public Fuji
 RPC answers at most 100 blocks. With catch-up on, the relayer exited on every start and restarted
 752 times on 2026-12-04, hitting the public RPC each time until it rate-limited us. With it off, the
-relayer starts from the chain head: a message sent while the relayer is down is not picked up later
-and has to be relayed by hand.
+relayer starts from the chain head ("processed-missed-blocks set to false, starting processing from
+chain head" in the log), so **a payment sent while the relayer is down is not picked up later**.
+The USDC stays locked in `UlakGateway` and the message stays on Fuji; nothing is lost, it is late.
+
+**Recovery** (tested live on 2026-12-04, see below):
+
+```bash
+relayer/run.sh                     # 1. the relayer must be running (its API is on 127.0.0.1:8080)
+scripts/preflight.sh               # 2. lists every UlakGateway payment not delivered on the L1
+relayer/deliver.sh <fuji pay tx>   # 3. deliver one, by its Fuji tx hash
+```
+
+`deliver.sh` reads the Fuji receipt, takes the Teleporter message ID (`SendCrossChainMessage`
+topic 1) and the **Warp** message ID (the Warp precompile log, topic 2), exits if the L1 already
+received it, and otherwise calls the relayer's own API: `POST /relay` with
+`{"blockchain-id": <Fuji C-Chain>, "message-id": <Warp message ID>, "block-num": <Fuji block>}`
+(icm-relayer v1.8.4 `relayer/api/relay_message.go`, which fetches the Warp log at that block and
+relays it like a live one: Primary Network signatures, delivery to the L1 TeleporterMessenger).
+It then waits until `messageReceived` is true on the L1 and checks for `MessageExecuted`. If the
+execution failed (for example out of gas), Teleporter has stored the message and anyone can run it
+with `retryMessageExecution`; the script says so and exits 2.
+
+**Recovery test, 2026-12-04 (UTC):**
+
+| Step | Result |
+|---|---|
+| Seller creates invoice 2, 0.01 USDC (L1 tx `0x1d2a2cda4398c88dca85153d274a47054312ad5d13228b148bc278c6d16e6791`) | Open |
+| `relayer/run.sh stop`, then the buyer signs 0.01 USDC and the platform sends `UlakGateway.pay` at 18:27:22 (Fuji tx `0x86c0094079e1e6f97113f2fc223f982cfa9f263579cdf8e592c1ccf491212ed4`, Teleporter message `0xe6e8d116…`) | USDC locked; `messageReceived` false on the L1 |
+| `relayer/run.sh` at 18:27:33, waited 90 s | **Not picked up** (starts from the chain head) |
+| `relayer/deliver.sh 0x86c00940…` at 18:31:59 | Delivered in 6 s: L1 tx `0xb45f7e0d8699573eb4b6aa925e52e7fb1325c586986979862b98e5f7c2cab7e5`, `MessageExecuted`, invoice 2 **Paid** |
+
+**The L1 RPC rate limit.** The managed L1 RPC (`managed-nodes.avax.network`) answers HTTP 429
+"Too Many Requests" after a burst of calls; we hit it by polling every 10 s during the test. The
+first `/relay` attempt then failed with HTTP 500 ("failed to check if message should be sent: 429"),
+because the relayer reads the L1 before it delivers. It worked once the limit cleared (about two
+minutes). `deliver.sh` and `preflight.sh` back off and retry on 429; do not poll the L1 in a loop.
+
+**A 429 can also make the running relayer miss a payment.** In icm-relayer v1.8.4 a live delivery is
+tried 5 times with no delay between attempts (`maxRetryCount = 5`, `relayer/application_relayer.go`);
+if all fail, the error goes to the listener, which stops ("Listener received error",
+`relayer/listener.go`), and the process exits ("Relayer exiting with error", `main/main.go`). Docker
+restarts it, and it starts from the chain head, so that payment is skipped, exactly as if the
+relayer had been down. We have not seen this during a live delivery, but nothing in the relayer
+prevents it. The same recovery applies: `scripts/preflight.sh` lists the payment and
+`relayer/deliver.sh` delivers it. During a demo, keep other L1 traffic from this machine low
+(each open ops page re-reads the backing every 30 s).
 
 ## Known problem
 
