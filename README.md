@@ -231,14 +231,14 @@ Never put real API keys, private keys, seed phrases or passwords anywhere in
 this repo. Name the services someone needs an account for; they bring their own.
 -->
 
-**Prerequisites:** TODO: runtimes and versions (e.g. Node.js 22+, Foundry), and a wallet with Fuji test AVAX from https://build.avax.network/console/primary-network/faucet.
+**Prerequisites:** Node.js 22+ and npm (frontend), Foundry 1.5+ (contracts), Docker (only for the ICM relayer), and a wallet with Fuji test AVAX from https://build.avax.network/console/primary-network/faucet.
 
 ```bash
-git clone TODO: your repo URL
-cd TODO: repo folder
-cp .env.example .env   # then add your own keys
-TODO: install command
-TODO: run command
+git clone --recurse-submodules https://github.com/Nghtphl/ulak.git
+cd ulak
+cp .env.example .env   # then add your own keys (contracts, scripts, relayer)
+cd contracts && forge build && cd ..
+cd frontend && npm ci && cp .env.example .env.local && npm run dev   # http://localhost:3000
 ```
 
 **Environment variables:** variable names and what they are for. Values stay in your own `.env`, which is never committed.
@@ -269,7 +269,6 @@ TODO: run command
 | `KYC_VERIFIED` | For `deploy.sh kyc-batch` | Comma-separated addresses to mark verified in `KycGate` |
 | `REFUND_REQUIRED_GAS` | No (default 250,000) | Teleporter gas for a refund delivered on C-Chain |
 | `ROUTESCAN_API_KEY` | For `deploy.sh verify` | Key for source verification on testnet.snowtrace.io |
-| TODO | Yes / No | TODO |
 
 **Tests:** from `contracts/` (after `git submodule update --init --recursive`):
 
@@ -288,6 +287,42 @@ They cover every function that moves funds, including the failure paths: `Invoic
 - **Events** (`InvoiceBookEvents.t.sol`): every field of the events the CSV export reads.
 - **Cross-language vectors** (`test/vectors/pay-vectors.json`, written by `PayVectors.fork.t.sol`): `payNonce`, the Fuji USDC domain separator, the EIP-712 digest and a signature. The frontend must reproduce them; `cast wallet sign` already does.
 - **Smart contract wallets:** a buyer that is an ERC-1271 wallet can pay (`test_Fork_Erc1271WalletBuyer`); FiatToken v2.2 checks contract signers with `isValidSignature`. The wallet must already be deployed (no ERC-6492).
+
+### Frontend (`frontend/`)
+
+Next.js 16.5 (App Router, TypeScript, Tailwind), wagmi 3 + viem 2 with injected wallets only (MetaMask, Core; no WalletConnect). Versions are pinned in `frontend/package.json`.
+
+```bash
+cd frontend
+npm ci
+npm test            # vitest: payment vectors, amount parsing, /api/pay, journey, CSV, bridge decoding
+npm run typecheck
+npm run build
+npm run abi         # regenerate src/abi from the Foundry build (needs forge; output is committed)
+```
+
+Environment variables are listed in `frontend/.env.example`. Public ones (`NEXT_PUBLIC_*`) are inlined into the browser bundle at build time; the only secret is `PLATFORM_PRIVATE_KEY`, read by `/api/pay` on the server (`src/server/platform.ts`, guarded by `server-only`).
+
+| Variable | Required | What it is for |
+|---|---|---|
+| `NEXT_PUBLIC_FUJI_RPC_URL` | No (default public Fuji RPC) | Reads on C-Chain (receipts, USDC domain and balance) |
+| `NEXT_PUBLIC_L1_RPC_URL` | Yes for L1 views | Ulak L1 RPC; its path holds only the public blockchain ID |
+| `NEXT_PUBLIC_BRIDGE_MODE` | No (default `ictt`) | `oneway` shows refunds as queued instead of "on the way back" |
+| `NEXT_PUBLIC_KYC_GATE` / `NEXT_PUBLIC_INVOICE_BOOK` / `NEXT_PUBLIC_PAY_ROUTER` / `NEXT_PUBLIC_TOKEN_HOME` / `NEXT_PUBLIC_NATIVE_TOKEN_REMOTE` | After deploy | Contract addresses; empty means the page shows "Not deployed yet" |
+| `NEXT_PUBLIC_INVOICE_BOOK_DEPLOY_BLOCK` | After deploy | First L1 block scanned for invoice events |
+| `NEXT_PUBLIC_L1_LOGS_CHUNK` | No (default 2,000) | Blocks per `eth_getLogs` request on the L1 |
+| `PLATFORM_PRIVATE_KEY` | For `/api/pay` | Server-only, Fuji-only key that sends `PayRouter.pay`; mark it Sensitive on Vercel |
+| `FUJI_RPC_URL` / `L1_RPC_URL` | No | Server-side RPC overrides for `/api/pay` |
+
+**Vercel:** import the repo, set **Root Directory = `frontend`**, framework Next.js, and add the variables above. `/api/pay` returns the transaction hash as soon as it is broadcast (no receipt wait); the browser follows the receipt and the L1 delivery itself.
+
+**Limits the frontend works around:**
+- The public Fuji RPC answers `eth_getLogs` for at most 100 blocks, so the app never scans C-Chain history. A payment is tracked from its tx hash (kept in the URL as `?tx=` and in localStorage).
+- L1 log scans go in chunks from the InvoiceBook deploy block and never ask past the head, which the node rejects.
+- The USDC EIP-712 domain uses chainId 43113, so the wallet is switched to Fuji before signing. The L1 (362699, native USDC with 18 decimals) is added with `wallet_addEthereumChain` when the wallet does not know it.
+- `/api/pay` checks the invoice on the L1 before it spends the buyer's authorization: Open or Partial, same seller, amount ≤ open balance, buyer and seller KYC-verified. Refunds cannot reach C-Chain yet, so a payment that would only be refunded is refused up front.
+- The rate limit (10 requests per minute per IP) and the send lock for the platform key are in memory, per server instance.
+- The L1 explorer links use `https://build.avax.network/explorer/fuji/362699`; its `/tx/` and `/address/` sub-paths are not verified yet (`src/config/chains.ts`).
 
 ## 12. Project structure
 
