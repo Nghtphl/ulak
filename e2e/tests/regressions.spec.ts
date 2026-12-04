@@ -15,3 +15,44 @@ test("F-001: a ?tx= of another invoice's payment is not shown as this invoice's 
   // Not remembered for invoice 2.
   expect(await page.evaluate(() => localStorage.getItem("ulak:pay:2"))).toBeNull();
 });
+
+for (const path of ["/seller", "/ops"]) {
+  test(`F-002: ${path} with a wallet extension hydrates cleanly and offers one connect button`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    // Like MetaMask: window.ethereum plus an EIP-6963 announcement, not yet authorized for the site.
+    await installWallet(page, { address: VIEWER, behavior: {} });
+    await page.addInitScript(() => {
+      const eth = (window as unknown as { ethereum: { request: (a: { method: string }) => Promise<unknown> } }).ethereum;
+      const orig = eth.request;
+      eth.request = (a) => (a.method === "eth_accounts" ? Promise.resolve([]) : orig(a));
+    });
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("button", { name: /^Connect/ })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Connect wallet" })).toBeVisible();
+    expect(errors.filter((e) => /418|hydrat/i.test(e))).toEqual([]);
+    await page.getByRole("button", { name: "Connect wallet" }).click();
+    await expect(page.getByRole("button", { name: "Disconnect" }).first()).toBeVisible();
+  });
+}
+
+test("F-002: with two wallet extensions the button offers both by name", async ({ page }) => {
+  await installWallet(page, { address: VIEWER });
+  await page.addInitScript(() => {
+    const provider = (window as unknown as { ethereum: unknown }).ethereum;
+    const eth = provider as { request: (a: { method: string }) => Promise<unknown> };
+    const orig = eth.request;
+    eth.request = (a) => (a.method === "eth_accounts" ? Promise.resolve([]) : orig(a));
+    const info = { uuid: "5e3c2b7a-0000-4000-8000-0000000000bb", name: "Core", icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>", rdns: "app.core.extension" };
+    const announce = () => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info, provider }) }));
+    window.addEventListener("eip6963:requestProvider", announce);
+    announce();
+  });
+  await page.goto("/seller");
+  await page.getByRole("button", { name: "Connect wallet" }).click();
+  const group = page.getByRole("group", { name: "Choose a wallet" });
+  await expect(group.getByRole("button", { name: "MetaMask" })).toBeFocused();
+  await group.getByRole("button", { name: "Core" }).click();
+  await expect(page.getByRole("button", { name: "Disconnect" }).first()).toBeVisible();
+});

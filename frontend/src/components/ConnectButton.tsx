@@ -1,15 +1,35 @@
 "use client";
+import { useEffect, useRef, useState } from "react";
 import { useConnect, useConnection, useConnectors, useDisconnect } from "wagmi";
 import { readableError } from "@/lib/errors";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-/** Injected wallets only (EIP-6963 discovery: MetaMask, Core, ...). */
+/**
+ * Injected wallets only (EIP-6963 discovery: MetaMask, Core, ...).
+ *
+ * The first render is always one "Connect wallet" button. The connector list differs between the
+ * server (only the generic `injected()` connector) and a browser with wallet extensions (plus one
+ * EIP-6963 connector per wallet), so rendering the list directly broke hydration (React #418) and
+ * showed "Connect Injected" next to "Connect MetaMask" (son_rotus F-002). The choice is made on
+ * click: one discovered wallet is used directly, several are offered by name, none falls back to
+ * `window.ethereum`.
+ */
 export function ConnectButton() {
   const { address, status } = useConnection();
   const connectors = useConnectors();
   const { connect, isPending, error } = useConnect();
   const { disconnect } = useDisconnect();
+  const [choosing, setChoosing] = useState(false);
+  const firstChoice = useRef<HTMLButtonElement>(null);
+
+  // EIP-6963 wallets are announced with their own id (rdns); the generic connector is "injected".
+  const discovered = connectors.filter((c) => c.id !== "injected");
+  const generic = connectors.find((c) => c.id === "injected");
+
+  useEffect(() => {
+    if (choosing) firstChoice.current?.focus();
+  }, [choosing]);
 
   if (status === "connected" && address)
     return (
@@ -23,14 +43,40 @@ export function ConnectButton() {
       </div>
     );
 
+  function start() {
+    if (discovered.length > 1) return setChoosing(true);
+    const c = discovered[0] ?? generic;
+    if (c) connect({ connector: c });
+  }
+
   return (
     <div className="connect" data-state={isPending ? "loading" : "idle"}>
-      {connectors.map((c) => (
-        <button key={c.uid} type="button" className="btn btn-secondary" disabled={isPending} aria-busy={isPending || undefined} onClick={() => connect({ connector: c })}>
+      {choosing && discovered.length > 1 ? (
+        <div role="group" aria-label="Choose a wallet" className="connect-choice">
+          {discovered.map((c, i) => (
+            <button
+              key={c.uid}
+              ref={i === 0 ? firstChoice : undefined}
+              type="button"
+              className="btn btn-secondary"
+              disabled={isPending}
+              aria-busy={isPending || undefined}
+              onClick={() => {
+                setChoosing(false);
+                connect({ connector: c });
+              }}
+            >
+              <span className="spinner" aria-hidden="true" />
+              <span>{c.name}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <button type="button" className="btn btn-secondary" disabled={isPending} aria-busy={isPending || undefined} onClick={start}>
           <span className="spinner" aria-hidden="true" />
-          <span>{isPending ? "Connecting…" : connectors.length > 1 ? `Connect ${c.name}` : "Connect wallet"}</span>
+          <span>{isPending ? "Connecting…" : "Connect wallet"}</span>
         </button>
-      ))}
+      )}
       {error && (
         <p className="err" role="alert">
           {(error as Error).name === "ProviderNotFoundError" ? "No browser wallet found. Install MetaMask or Core." : readableError(error)}
