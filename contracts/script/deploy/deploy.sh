@@ -73,6 +73,9 @@ ZERO=0x0000000000000000000000000000000000000000
 ZERO32=0x0000000000000000000000000000000000000000000000000000000000000000
 # Same API base as scripts/check-submission.mjs uses to read verification status.
 ROUTESCAN_FUJI_API="https://api.routescan.io/v2/network/testnet/evm/43113/etherscan/api"
+# Routescan needs no API key: its Foundry guide passes the literal "verifyContract"
+# (info.routescan.io/en/articles/11992459-deploying-and-verifying-contracts-foundry).
+ROUTESCAN_API_KEY="${ROUTESCAN_API_KEY:-verifyContract}"
 PLACEHOLDER=0x000000000000000000000000000000000000dEaD
 
 case "$BRIDGE_MODE" in ictt | oneway) ;; *) echo "BRIDGE_MODE must be ictt or oneway" >&2; exit 1 ;; esac
