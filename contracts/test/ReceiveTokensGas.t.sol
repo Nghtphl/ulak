@@ -109,6 +109,14 @@ contract ReceiveTokensGasTest is Test {
         // 3. Partial payment on fresh state.
         uint256 gPartial = _minGas(a, buyer, 7_000_000);
 
+        // 6. Seller whose KYC was revoked after creating the invoice (L-2), fresh state: passes the
+        //    buyer and invoice checks, fails the seller check, whole amount to the refund queue.
+        vm.prank(owner);
+        kyc.setVerified(seller, false);
+        uint256 gSellerRevoked = _minGas(a, buyer, 7_000_000);
+        vm.prank(owner);
+        kyc.setVerified(seller, true);
+
         // 4. Overpayment when the seller already has a balance and refunds already exist.
         uint256 b = _invoice(12_000_000);
         _seed(a, buyer, 7_000_000);
@@ -124,12 +132,14 @@ contract ReceiveTokensGasTest is Test {
         console2.log("min recipient gas, partial fresh       :", gPartial);
         console2.log("min recipient gas, overpayment warm    :", gOverWarm);
         console2.log("min recipient gas, closing payment     :", gClose);
+        console2.log("min recipient gas, seller KYC revoked  :", gSellerRevoked);
 
         uint256 worst = gOverFresh;
         if (gUnverified > worst) worst = gUnverified;
         if (gPartial > worst) worst = gPartial;
         if (gOverWarm > worst) worst = gOverWarm;
         if (gClose > worst) worst = gClose;
+        if (gSellerRevoked > worst) worst = gSellerRevoked;
         console2.log("worst case                             :", worst);
         console2.log("worst case + 30%                       :", worst * 13 / 10);
 
