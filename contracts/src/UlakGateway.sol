@@ -46,10 +46,11 @@ contract UlakGateway is ITeleporterReceiver, Ownable2Step, ReentrancyGuard {
     uint256 public constant MIN_PAYMENT_USDC6 = 10_000;
     /// @notice Lower bound for `requiredGasLimit`: the most expensive
     /// `UlakMinter.receiveTeleporterMessage` path measured with `forge test --isolate`
-    /// (OneWayGas.t.sol, mint precompile cost included) plus 30%, rounded up. Below it a delivery
-    /// can run out of gas; Teleporter then stores the message as failed and anyone can run it
-    /// again with `retryMessageExecution`, so no money is lost, but the payment is late.
-    uint256 public constant MIN_REQUIRED_GAS = 200_000;
+    /// (OneWayGas.t.sol: first delivery with an overpayment, 165,774 + the mint precompile's
+    /// 31,756 = 197,530) plus 30% = 256,789, rounded up. Below it a delivery can run out of gas;
+    /// Teleporter then stores the message as failed and anyone can run it again with
+    /// `retryMessageExecution`, so no money is lost, but the payment is late.
+    uint256 public constant MIN_REQUIRED_GAS = 257_000;
 
     IFiatTokenV2 public immutable USDC;
     ITeleporterMessenger public immutable TELEPORTER;
