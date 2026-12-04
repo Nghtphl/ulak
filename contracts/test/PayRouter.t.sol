@@ -115,16 +115,16 @@ contract PayRouterTest is Test {
         vm.startPrank(owner);
         // recipient below the measured worst receiveTokens path
         vm.expectRevert(PayRouter.InvalidGasLimits.selector);
-        router.setGasLimits(1_000_000, 123_999);
+        router.setGasLimits(1_000_000, 129_999);
         // required does not leave the remote its overhead on top of recipient * 64/63
         uint256 minRequired = (REC * 64) / 63 + router.MIN_REMOTE_OVERHEAD_GAS();
         vm.expectRevert(PayRouter.InvalidGasLimits.selector);
         router.setGasLimits(minRequired - 1, REC);
         // the exact bounds are accepted
         router.setGasLimits(minRequired, REC);
-        router.setGasLimits((uint256(124_000) * 64) / 63 + 107_000, 124_000);
+        router.setGasLimits((uint256(130_000) * 64) / 63 + 107_000, 130_000);
         vm.stopPrank();
-        assertEq(router.recipientGasLimit(), 124_000);
+        assertEq(router.recipientGasLimit(), 130_000);
     }
 
     function test_RevertWhen_ConstructorGasLimitsTooLow() public {

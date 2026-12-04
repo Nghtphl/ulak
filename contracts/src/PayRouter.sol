@@ -30,10 +30,12 @@ contract PayRouter is Ownable2Step, ReentrancyGuard {
     /// @notice Smallest payment the router accepts: 0.01 USDC (L-3). Keeps dust payments,
     /// which cost the relayer gas on both chains, out of the flow.
     uint256 public constant MIN_PAYMENT_USDC6 = 10_000;
-    /// @notice Lower bound for `recipientGasLimit` (L-1): the most expensive
-    /// `InvoiceBook.receiveTokens` path measured with `forge test --isolate` (123,932), rounded up.
-    /// Below it a payment can run out of gas and land in the treasury fallback.
-    uint256 public constant MIN_RECIPIENT_GAS = 124_000;
+    /// @notice Lower bound for `recipientGasLimit` (L-1, N-1): the most expensive
+    /// `InvoiceBook.receiveTokens` path measured with `forge test --isolate` (123,932) times 64/63,
+    /// because the remote's exact-gas call needs gasleft() >= recipientGasLimit * 64/63
+    /// (= 125,900), rounded up with headroom. Below it a payment can run out of gas and land in the
+    /// treasury fallback.
+    uint256 public constant MIN_RECIPIENT_GAS = 130_000;
     /// @notice NativeTokenRemote's own gas around the recipient call on the first delivery,
     /// mint precompile included (106,162 measured in RemoteDeliveryGas.t.sol), rounded up.
     uint256 public constant MIN_REMOTE_OVERHEAD_GAS = 107_000;
