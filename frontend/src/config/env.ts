@@ -15,11 +15,17 @@ function optionalBigint(value: string | undefined, fallback: bigint): bigint {
   return BigInt(value);
 }
 
-export type BridgeMode = "ictt";
+/**
+ * ictt: payments go Fuji -> L1 and refunds come back L1 -> Fuji.
+ * oneway: only Fuji -> L1 is relayed today, so refunds stay queued on the L1 (shown as such).
+ * Both use the same contracts and the same ICTT adapter for payments.
+ */
+export type BridgeMode = "ictt" | "oneway";
 
 function bridgeMode(value: string | undefined): BridgeMode {
-  const mode = value ?? "ictt";
-  if (mode !== "ictt") throw new Error(`Unsupported NEXT_PUBLIC_BRIDGE_MODE: ${mode}`);
+  const mode = value || "ictt";
+  if (mode !== "ictt" && mode !== "oneway")
+    throw new Error(`Unsupported NEXT_PUBLIC_BRIDGE_MODE: ${mode}`);
   return mode;
 }
 

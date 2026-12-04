@@ -41,8 +41,61 @@ export const txAllowListAbi = [
   },
 ] as const;
 
-/** TeleporterMessenger v1 (icm-contracts v1.0.9 ITeleporterMessenger.sol): the send event only. */
+const teleporterMessageComponents = [
+  { name: "messageNonce", type: "uint256" },
+  { name: "originSenderAddress", type: "address" },
+  { name: "destinationBlockchainID", type: "bytes32" },
+  { name: "destinationAddress", type: "address" },
+  { name: "requiredGasLimit", type: "uint256" },
+  { name: "allowedRelayerAddresses", type: "address[]" },
+  {
+    name: "receipts",
+    type: "tuple[]",
+    components: [
+      { name: "receivedMessageNonce", type: "uint256" },
+      { name: "relayerRewardAddress", type: "address" },
+    ],
+  },
+  { name: "message", type: "bytes" },
+] as const;
+
+/** TeleporterMessenger v1 (icm-contracts v1.0.9 ITeleporterMessenger.sol): the parts the app reads. */
 export const teleporterAbi = [
+  {
+    type: "function",
+    name: "messageReceived",
+    stateMutability: "view",
+    inputs: [{ name: "messageID", type: "bytes32" }],
+    outputs: [{ type: "bool" }],
+  },
+  {
+    type: "event",
+    name: "ReceiveCrossChainMessage",
+    inputs: [
+      { name: "messageID", type: "bytes32", indexed: true },
+      { name: "sourceBlockchainID", type: "bytes32", indexed: true },
+      { name: "deliverer", type: "address", indexed: true },
+      { name: "rewardRedeemer", type: "address", indexed: false },
+      { name: "message", type: "tuple", indexed: false, components: teleporterMessageComponents },
+    ],
+  },
+  {
+    type: "event",
+    name: "MessageExecuted",
+    inputs: [
+      { name: "messageID", type: "bytes32", indexed: true },
+      { name: "sourceBlockchainID", type: "bytes32", indexed: true },
+    ],
+  },
+  {
+    type: "event",
+    name: "MessageExecutionFailed",
+    inputs: [
+      { name: "messageID", type: "bytes32", indexed: true },
+      { name: "sourceBlockchainID", type: "bytes32", indexed: true },
+      { name: "message", type: "tuple", indexed: false, components: teleporterMessageComponents },
+    ],
+  },
   {
     type: "event",
     name: "SendCrossChainMessage",
@@ -53,23 +106,7 @@ export const teleporterAbi = [
         name: "message",
         type: "tuple",
         indexed: false,
-        components: [
-          { name: "messageNonce", type: "uint256" },
-          { name: "originSenderAddress", type: "address" },
-          { name: "destinationBlockchainID", type: "bytes32" },
-          { name: "destinationAddress", type: "address" },
-          { name: "requiredGasLimit", type: "uint256" },
-          { name: "allowedRelayerAddresses", type: "address[]" },
-          {
-            name: "receipts",
-            type: "tuple[]",
-            components: [
-              { name: "receivedMessageNonce", type: "uint256" },
-              { name: "relayerRewardAddress", type: "address" },
-            ],
-          },
-          { name: "message", type: "bytes" },
-        ],
+        components: teleporterMessageComponents,
       },
       {
         name: "feeInfo",
