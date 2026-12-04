@@ -1,5 +1,50 @@
-/* Design tokens go here when the visual design arrives (ui-postmark-final). Pages use semantic
-   HTML and the data-state attributes below, so styling can be added without touching logic. */
+/* Postmark design tokens (ui-postmark-final §3). Contrast pairs were computed (WCAG 2.x):
+   text/bg 14.53, muted/bg 5.37, primary/bg 7.26, border/paper 3.42 (UI), chain badges >= 5.37. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+  --bg: #f3eee3;
+  --paper: #fbf8f1;
+  --surface: #fbf8f1;
+  --text: #231c16;
+  --muted: #6a5f55;
+  --primary: #8e2a1e;
+  --primary-hover: #721f15;
+  --on-primary: #ffffff;
+  --success: #2f6b2f;
+  --warning: #8a5200;
+  --error: #a1241a;
+  --border: #8f8578; /* control edges (UI, >= 3:1) */
+  --line: #ddd4c4; /* decorative dividers, never text */
+  --dot: #e6decf; /* paper texture */
+  --hover: #f1eadc;
+  --track: #e4dbcb;
+  --highlight: #f3ddd3;
+  --code-bg: #efe8da;
+  --focus: #8e2a1e;
+  --chain-c: #1f3a5f;
+  --chain-c-bg: #e3e9f1;
+  --chain-icm: #5b3a7a;
+  --chain-icm-bg: #ece5f2;
+  --chain-l1: #2f6b2f;
+  --chain-l1-bg: #e2eedf;
+  --radius: 4px;
+  --z: 9px; /* zigzag tooth width */
+  /* next/font sets --font-fraunces, --font-source-sans and --font-jetbrains on <html> */
+  --font-head: var(--font-fraunces), Georgia, serif;
+  --font-body: var(--font-source-sans), system-ui, sans-serif;
+  --font-num: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-paper: var(--paper);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --font-display: var(--font-head);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-num);
 }

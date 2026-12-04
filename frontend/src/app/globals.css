@@ -1,2 +1,7 @@
-@import "tailwindcss";
+/* Tailwind without preflight: the Postmark CSS relies on browser defaults (bold headings,
+   underlined links, paragraph margins), as in the prototype. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 @import "../styles/tokens.css";
+@import "../styles/postmark.css";
