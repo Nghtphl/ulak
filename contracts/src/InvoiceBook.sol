@@ -27,8 +27,8 @@ import {IKycGate} from "./interfaces/IKycGate.sol";
 ///
 /// Business errors (unverified buyer or seller, unknown/closed invoice, wrong seller,
 /// overpayment) never revert: a revert in `receiveTokens` would make ICTT send the funds to the
-/// fallback recipient with no record of whose they are. Instead the amount is put in a refund queue, and an
-/// operator calls `refund` to send it back to the buyer's C-Chain address.
+/// fallback recipient with no record of whose they are. Instead the amount is put in a refund
+/// queue, and an operator calls `refund` to send it back to the buyer's C-Chain address.
 contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
     using SafeCast for uint256;
