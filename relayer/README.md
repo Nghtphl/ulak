@@ -81,6 +81,16 @@ first `/relay` attempt then failed with HTTP 500 ("failed to check if message sh
 because the relayer reads the L1 before it delivers. It worked once the limit cleared (about two
 minutes). `deliver.sh` and `preflight.sh` back off and retry on 429; do not poll the L1 in a loop.
 
+**A 429 can also make the running relayer miss a payment.** In icm-relayer v1.8.4 a live delivery is
+tried 5 times with no delay between attempts (`maxRetryCount = 5`, `relayer/application_relayer.go`);
+if all fail, the error goes to the listener, which stops ("Listener received error",
+`relayer/listener.go`), and the process exits ("Relayer exiting with error", `main/main.go`). Docker
+restarts it, and it starts from the chain head, so that payment is skipped, exactly as if the
+relayer had been down. We have not seen this during a live delivery, but nothing in the relayer
+prevents it. The same recovery applies: `scripts/preflight.sh` lists the payment and
+`relayer/deliver.sh` delivers it. During a demo, keep other L1 traffic from this machine low
+(each open ops page re-reads the backing every 30 s).
+
 ## Known problem
 
 To relay **L1 → C-Chain** the relayer must collect BLS signatures from the L1 validators over

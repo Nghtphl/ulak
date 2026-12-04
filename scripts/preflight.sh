@@ -3,7 +3,7 @@
 #
 #   scripts/preflight.sh
 #
-# 1. Relayer: container up, /health, last delivery in its log.
+# 1. Relayer: container up, /health, log errors; last delivery read from the L1 (MessageExecuted).
 # 2. Relayer L1 balance, in deliveries left (803,092 gas each, the measured upper bound).
 # 3. Platform key's Fuji AVAX (it pays the gas of every UlakGateway.pay).
 # 4. L1 validator balance on the P-Chain and when it runs out at the current fee.
@@ -49,12 +49,27 @@ if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" = "tru
     fail "/health: relayers-all not up: $(head -c 200 <<<"$health")"
   fi
   logs=$(docker logs "$CONTAINER" 2>&1)
-  last=$(grep '"Delivered message to destination chain"' <<<"$logs" | tail -1 | jq -r '.timestamp' 2>/dev/null)
-  if [ -n "$last" ]; then ok "last delivery in this container's log: $last"; else warn "no delivery in this container's log yet (normal right after a restart)"; fi
   errs=$(grep '"level":"error"' <<<"$logs" | grep -v -c "Not enough connected stake for subnet")
   [ "$errs" -eq 0 ] && ok "no unexpected errors in the log" || warn "$errs error lines in the log (besides the known L1 stake one): relayer/run.sh logs"
 else
   fail "container $CONTAINER is not running: relayer/run.sh"
+fi
+
+# Last delivery, from the chain (survives relayer restarts): latest MessageExecuted of the L1
+# TeleporterMessenger in the last 2,000 L1 blocks (the L1 only makes a block per transaction).
+if head=$(l1 block-number); then
+  from=$(( head > 2000 ? head - 2000 : 0 ))
+  executed=$(cast keccak "MessageExecuted(bytes32,bytes32)")
+  lastlog=$(l1 logs --from-block "$from" --to-block "$head" --address "$TELEPORTER" "$executed" --json | jq -c '.[-1] // empty')
+  if [ -n "$lastlog" ]; then
+    lb=$(cast to-dec "$(jq -r .blockNumber <<<"$lastlog")")
+    ts=$(l1 block "$lb" --field timestamp)
+    ok "last delivery on the L1: block $lb, $(date -u -r "$ts" '+%Y-%m-%d %H:%M:%S UTC'), tx $(jq -r .transactionHash <<<"$lastlog")"
+  else
+    warn "no delivery on the L1 in the last 2,000 blocks"
+  fi
+else
+  warn "could not read the L1 head for the last delivery"
 fi
 
 echo "== 2. Relayer balance on the L1"
@@ -107,8 +122,11 @@ if [ "$(jq -r '.status // empty' <<<"$logs" 2>/dev/null)" = "1" ]; then
   while read -r tx data; do
     total=$((total + 1))
     id=0x${data:130:64}
-    r=$(l1 call "$TELEPORTER" "messageReceived(bytes32)(bool)" "$id")
-    if [ "$r" != "true" ]; then
+    r=$(l1 call "$TELEPORTER" "messageReceived(bytes32)(bool)" "$id") || r=""
+    if [ -z "$r" ]; then
+      missing=$((missing + 1))
+      fail "could not read the L1 for Fuji tx $tx (rate limit?); run preflight again in a minute"
+    elif [ "$r" != "true" ]; then
       missing=$((missing + 1))
       fail "not delivered: Fuji tx $tx (message $id) -> relayer/deliver.sh $tx"
     fi
