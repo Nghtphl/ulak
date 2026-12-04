@@ -131,7 +131,7 @@ contract InvoiceBook is INativeSendAndCallReceiver, Ownable2Step, ReentrancyGuar
     );
     event RefundSent(uint256 indexed refundId, address indexed buyer, uint256 amountUsdc6);
     event Withdrawn(address indexed seller, uint256 amountUsdc6);
-    event PayRouterSet(address payRouter);
+    event PayRouterSet(address indexed payRouter);
     event OperatorSet(address indexed account, bool enabled);
     event RefundRequiredGasLimitSet(uint256 gasLimit);
 
