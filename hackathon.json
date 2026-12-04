@@ -19,7 +19,7 @@
   "links": {
     "repository": "https://github.com/Nghtphl/ulak",
     "demoVideo": "TODO: public link, 2.5 minutes at most",
-    "liveDemo": "TODO: deployed frontend URL (Vercel or similar)",
+    "liveDemo": "https://ulak-rho.vercel.app",
     "pitchDeck": ""
   },
   "network": "l1",
@@ -28,7 +28,8 @@
     "name": "Ulak",
     "chainId": 362699,
     "rpcUrl": "https://managed-nodes.avax.network/ext/bc/Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk/rpc",
-    "explorer": "pending",
+    "explorer": "https://ulak-rho.vercel.app/l1/tx/",
+    "explorerNote": "Ulak's own L1 transaction page: open it and paste a hash, or append one (/l1/tx/<hash>). It reads the receipt from the L1 RPC above and decodes Ulak's events. Builder Hub (https://build.avax.network/explorer/fuji/362699) shows \"Chain Not Found\" for this chain unless the visitor has added the L1 in Builder Console.",
     "gasToken": "USDC",
     "whyNotCChain": "A B2B payments chain needs three things C-Chain cannot give: (1) permissioned access: the txAllowList precompile lets only KYC-approved sellers and our relayer send transactions; (2) USDC as gas: the nativeMinter precompile mints the native coin 1:1 against USDC locked on C-Chain (UlakGateway), so sellers are paid and pay fees in the same dollars and never need AVAX; (3) fees go to the project treasury through the rewardManager precompile instead of being burned."
   },
@@ -96,6 +97,36 @@
       "what": "Operator locks 4.999947 USDC on C-Chain to back the L1 supply that existed before the bridge",
       "chainId": 43113,
       "txHash": "0x24bf9cae6b2999b2f21b5ee09b2b59b23f25ff534539e55a24ac9e51647a0f98"
+    },
+    {
+      "what": "Recovery test A (relayer stopped on purpose): seller creates invoice 2 for 0.01 USDC",
+      "chainId": 362699,
+      "txHash": "0x1d2a2cda4398c88dca85153d274a47054312ad5d13228b148bc278c6d16e6791"
+    },
+    {
+      "what": "Recovery test A: buyer pays 0.01 USDC while the relayer is stopped; UlakGateway locks it and sends the message",
+      "chainId": 43113,
+      "txHash": "0x86c0094079e1e6f97113f2fc223f982cfa9f263579cdf8e592c1ccf491212ed4"
+    },
+    {
+      "what": "Recovery test A: the restarted relayer skipped the message, so it was delivered by hand with relayer/deliver.sh; invoice 2 Paid",
+      "chainId": 362699,
+      "txHash": "0xb45f7e0d8699573eb4b6aa925e52e7fb1325c586986979862b98e5f7c2cab7e5"
+    },
+    {
+      "what": "Recovery test B (relayer stopped on purpose): seller creates invoice 3 for 0.01 USDC",
+      "chainId": 362699,
+      "txHash": "0x856c2b56b66a04f12662ae555441fb21564ef55dcc5a8cca47b803f57d560a7f"
+    },
+    {
+      "what": "Recovery test B: buyer pays 0.01 USDC while the relayer is stopped; UlakGateway locks it and sends the message",
+      "chainId": 43113,
+      "txHash": "0xbcee93a18fd4b9d9d965c0c6f217cd46ea539c313a01fa8039885770083fc35b"
+    },
+    {
+      "what": "Recovery test B: relayer/watchdog.sh restarted the stopped relayer, saw the payment still undelivered after 846 s and delivered it via relayer/deliver.sh; invoice 3 Paid (two watchdog bugs found in its first runs were fixed before this delivery)",
+      "chainId": 362699,
+      "txHash": "0x72e4911b62df658394cb8713050df8f902004bf5a40a4eec74261f6cbded90e2"
     }
   ],
   "mocked": [

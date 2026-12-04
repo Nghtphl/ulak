@@ -42,7 +42,7 @@
 | **Challenge / track** | TODO: Trading & Liquidity / Lending & Yield / Payments & Stablecoins / DeFi Infrastructure & Risk / Real-World Assets / Tokenization |
 | **Short description** | TODO: 2 to 3 sentences. The problem, what you built, why it matters. |
 | **Repository** | https://github.com/Nghtphl/ulak |
-| **Live demo** | TODO: URL of the deployed frontend that talks to your contracts (required; Vercel or similar, not localhost, not a tunnel) |
+| **Live demo** | [ulak-rho.vercel.app](https://ulak-rho.vercel.app): the frontend on Vercel, reading and writing the live contracts on Fuji and the Ulak L1 |
 | **Demo video** | TODO: 2.5 minutes at most (YouTube, Loom, Drive with public access) |
 | **Pitch deck** | TODO: link with public access, or "N/A" (optional) |
 | **Network** | TODO: Avalanche Fuji (43113) / Avalanche C-Chain (43114) / own Avalanche L1 (name, chain ID) |
@@ -105,19 +105,25 @@ Avalanche's own contracts we call (not ours): TeleporterMessenger v1 `0x253b2784
 
 ### 3.2 Transactions the demo shows
 
-One real payment, end to end, on 2026-12-04 (UTC). Invoice 1 for 1.00 USDC, paid in two parts.
+One real payment, end to end, on 2026-12-04 (UTC). Invoice 1 for 1.00 USDC, paid in two parts. Then two recovery tests with the relayer stopped on purpose (invoices 2 and 3, 0.01 USDC each): a missed delivery recovered by hand, then by the watchdog.
 
 | What happens | Network | Explorer link |
 |---|---|---|
-| Seller creates a 1.00 USDC invoice | Ulak L1 | [`0xabd57492…`](https://build.avax.network/explorer/fuji/362699/tx/0xabd57492a1cd9dca734f3821ec16e4274a5867b951bfaf4e12b73780d74e0433) |
+| Seller creates a 1.00 USDC invoice | Ulak L1 | [`0xabd57492…`](https://ulak-rho.vercel.app/l1/tx/0xabd57492a1cd9dca734f3821ec16e4274a5867b951bfaf4e12b73780d74e0433) |
 | Buyer signs 0.60 USDC once; the platform submits it, UlakGateway locks it and sends Teleporter message `0x5e2905e0…` | Fuji | [`0xc942b9ec…`](https://testnet.snowtrace.io/tx/0xc942b9ecb32e9c47ff89c7ba858199bc386ac371499a4e06fe29116f94985911) |
-| Our relayer delivers it ~4 s later: UlakMinter mints 0.60, InvoiceBook marks the invoice **Partial** | Ulak L1 | [`0xb2cb07cd…`](https://build.avax.network/explorer/fuji/362699/tx/0xb2cb07cd29e012902dfb655a6eb1e5ff24a262e9113c6138f9b1de6950839b66) |
+| Our relayer delivers it ~4 s later: UlakMinter mints 0.60, InvoiceBook marks the invoice **Partial** | Ulak L1 | [`0xb2cb07cd…`](https://ulak-rho.vercel.app/l1/tx/0xb2cb07cd29e012902dfb655a6eb1e5ff24a262e9113c6138f9b1de6950839b66) |
 | Buyer signs the remaining 0.40 USDC; UlakGateway locks it and sends message `0x5179def9…` | Fuji | [`0x5066af0f…`](https://testnet.snowtrace.io/tx/0x5066af0fffcd94a3f6324f3739d55e1a6a970d53e470213a0a1a60ca2008b052) |
-| Relayer delivers it: invoice **Paid**, seller credited 1.00 USDC on the L1 | Ulak L1 | [`0x84ed5f1e…`](https://build.avax.network/explorer/fuji/362699/tx/0x84ed5f1e5e7b8641a90777f97613db3e24e5089bae9933ca3f8a90928e2b2524) |
+| Relayer delivers it: invoice **Paid**, seller credited 1.00 USDC on the L1 | Ulak L1 | [`0x84ed5f1e…`](https://ulak-rho.vercel.app/l1/tx/0x84ed5f1e5e7b8641a90777f97613db3e24e5089bae9933ca3f8a90928e2b2524) |
 | Setup: operator locks 4.999947 USDC on C-Chain to back the L1 supply that existed before the bridge | Fuji | [`0x24bf9cae…`](https://testnet.snowtrace.io/tx/0x24bf9cae6b2999b2f21b5ee09b2b59b23f25ff534539e55a24ac9e51647a0f98) |
-| Setup: UlakMinter allowed to mint (nativeMinter `setEnabled`) | Ulak L1 | [`0x95811eea…`](https://build.avax.network/explorer/fuji/362699/tx/0x95811eea53ec82da51bb7402a69d8f9ec0f3b7629a2cea0e47f04550a24d7797) |
+| Setup: UlakMinter allowed to mint (nativeMinter `setEnabled`) | Ulak L1 | [`0x95811eea…`](https://ulak-rho.vercel.app/l1/tx/0x95811eea53ec82da51bb7402a69d8f9ec0f3b7629a2cea0e47f04550a24d7797) |
+| Recovery test A, relayer stopped on purpose: seller creates invoice 2 for 0.01 USDC | Ulak L1 | [`0x1d2a2cda…`](https://ulak-rho.vercel.app/l1/tx/0x1d2a2cda4398c88dca85153d274a47054312ad5d13228b148bc278c6d16e6791) |
+| Recovery test A: buyer pays 0.01 USDC while the relayer is stopped; UlakGateway locks it and sends the message | Fuji | [`0x86c00940…`](https://testnet.snowtrace.io/tx/0x86c0094079e1e6f97113f2fc223f982cfa9f263579cdf8e592c1ccf491212ed4) |
+| Recovery test A: the restarted relayer starts from the chain head and skips it, so it is delivered by hand with `relayer/deliver.sh`; invoice 2 **Paid** | Ulak L1 | [`0xb45f7e0d…`](https://ulak-rho.vercel.app/l1/tx/0xb45f7e0d8699573eb4b6aa925e52e7fb1325c586986979862b98e5f7c2cab7e5) |
+| Recovery test B, relayer stopped on purpose: seller creates invoice 3 for 0.01 USDC | Ulak L1 | [`0x856c2b56…`](https://ulak-rho.vercel.app/l1/tx/0x856c2b56b66a04f12662ae555441fb21564ef55dcc5a8cca47b803f57d560a7f) |
+| Recovery test B: buyer pays 0.01 USDC while the relayer is stopped | Fuji | [`0xbcee93a1…`](https://testnet.snowtrace.io/tx/0xbcee93a18fd4b9d9d965c0c6f217cd46ea539c313a01fa8039885770083fc35b) |
+| Recovery test B: `relayer/watchdog.sh` restarts the relayer, sees the payment undelivered after 846 s and delivers it (via `deliver.sh`); invoice 3 **Paid**. Its first runs found two watchdog bugs, fixed before this delivery (relayer/README.md) | Ulak L1 | [`0x72e4911b…`](https://ulak-rho.vercel.app/l1/tx/0x72e4911b62df658394cb8713050df8f902004bf5a40a4eec74261f6cbded90e2) |
 
-After the demo: `UlakGateway.totalPaidUsdc6` = `UlakMinter.totalMintedUsdc6` = 1,000,000, and the USDC locked on C-Chain (5,999,947 usdc6 × 1e12) covers the whole spendable L1 supply (5,999,946,704,999,946,705 wei). After the relayer recovery test (invoice 2, 0.01 USDC, paid while the relayer was stopped and delivered with `relayer/deliver.sh`, §13): paid = minted = 1,010,000 usdc6, locked 6,009,947 usdc6 ≥ supply 6,009,946,704,999,946,705 wei. `deploy.sh ow-status` and `ow-collateral` print these numbers live.
+After the demo (invoice 1): `UlakGateway.totalPaidUsdc6` = `UlakMinter.totalMintedUsdc6` = 1,000,000. After the two recovery tests (invoices 2 and 3, 0.01 USDC each), read from the chains on 2026-12-05 with `deploy.sh ow-status` and `ow-collateral` (dry run): paid = minted = **1,020,000 usdc6**; UlakGateway holds **6,019,947 usdc6** (`totalLockedUsdc6` = collateral 4,999,947 + paid 1,020,000, equal to its USDC balance); the spendable L1 supply is 6,019,946,704,999,946,705 wei (genesis alloc + 1.02 native minted − `0x…dEaD` − 53,295,000,053,295 wei of burnt fees), so locked × 1e12 ≥ supply and `ow-collateral` reports nothing to lock. The L1 transaction links above open the app's own `/l1/tx` page (§3.3).
 
 ### 3.3 Own Avalanche L1
 
@@ -125,7 +131,7 @@ After the demo: `UlakGateway.totalPaidUsdc6` = `UlakMinter.totalMintedUsdc6` = 1
 |---|---|
 | **Name / chain ID** | Ulak, EVM chain ID 362699, blockchain ID `Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk`, subnet `2trTwiC4SQFZd9mNEr3juqUSzkC1y73qEWqSPMQjHnFejoQ6CP` (Fuji) |
 | **RPC URL** | `https://managed-nodes.avax.network/ext/bc/Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk/rpc` |
-| **Explorer** | Our own L1 transaction page, `/l1/tx/<hash>` on the Ulak frontend: it reads the receipt from the L1 RPC above, decodes Ulak's events and gives the `curl` command to check it yourself. Its public URL is pending until the frontend is deployed. Secondary: [Builder Hub](https://build.avax.network/explorer/fuji/362699), which opens only for visitors who added the L1 in Builder Console (note ¹ above) |
+| **Explorer** | [ulak-rho.vercel.app/l1/tx/](https://ulak-rho.vercel.app/l1/tx/): our own L1 transaction page. Paste a hash, or open `/l1/tx/<hash>`; it reads the receipt from the L1 RPC above, decodes Ulak's events and gives the `curl` command to check it yourself. Secondary: [Builder Hub](https://build.avax.network/explorer/fuji/362699), which opens only for visitors who added the L1 in Builder Console (note ¹ above) |
 | **Gas token, validators, allowlists** | Native coin = USDC (18 decimals), minted only by UlakMinter against USDC locked on C-Chain. One validator (Builder Console managed node, weight 100), validator manager on Fuji C-Chain. Precompiles: txAllowList (only allowlisted addresses send transactions), nativeMinter, rewardManager (fees go to the treasury), Warp (`requirePrimaryNetworkSigners: true`) |
 | **Why not C-Chain** | (1) Permissioned access: txAllowList lets only KYC-approved sellers and our relayer transact. (2) USDC as gas: nativeMinter mints the native coin 1:1 against USDC locked on C-Chain, so sellers are paid and pay fees in the same dollars and never need AVAX. (3) Fees go to the project treasury through rewardManager instead of being burned. |
 

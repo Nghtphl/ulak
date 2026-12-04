@@ -33,3 +33,19 @@ describe("journeySteps", () => {
   it("keeps progress through a relaying timeout", () =>
     expect(journeySteps({ stage: "timeout", timedOutIn: "relayed", since: 0 })).toEqual(["done", "done", "active", "todo"]));
 });
+
+import { parseTxHash } from "../L1TxLookup";
+
+describe("parseTxHash (/l1/tx lookup)", () => {
+  const h = "0x72e4911b62df658394cb8713050df8f902004bf5a40a4eec74261f6cbded90e2";
+  it("accepts a bare hash, an /l1/tx link and a Builder Hub link", () => {
+    expect(parseTxHash(` ${h.toUpperCase().replace("0X", "0x")} `)).toBe(h);
+    expect(parseTxHash(`https://ulak-rho.vercel.app/l1/tx/${h}`)).toBe(h);
+    expect(parseTxHash(`https://build.avax.network/explorer/fuji/362699/tx/${h}?x=1`)).toBe(h);
+  });
+  it("rejects short, long and non-hex input", () => {
+    expect(parseTxHash("0x1234")).toBeNull();
+    expect(parseTxHash(`${h}ab`)).toBeNull();
+    expect(parseTxHash("12")).toBeNull();
+  });
+});
