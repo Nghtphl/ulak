@@ -122,8 +122,7 @@ contract UlakGatewayForkTest is OneWayForkBase {
         emit PaymentSent(INVOICE, buyer, seller, AMOUNT, nonce, expectedId);
         vm.recordLogs();
         vm.prank(platform);
-        bytes32 id =
-            gateway.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
+        bytes32 id = gateway.pay(INVOICE, seller, SALT, buyer, AMOUNT, 0, validBefore, nonce, sig);
         assertEq(id, expectedId);
 
         // USDC is locked in the gateway.
@@ -296,9 +295,8 @@ contract UlakGatewayForkTest is OneWayForkBase {
         ];
         for (uint256 i; i < sigs.length; ++i) {
             vm.prank(owner);
-            (bool ok,) = address(gateway).call(
-                abi.encodeWithSignature(sigs[i], owner, AMOUNT, address(USDC))
-            );
+            (bool ok,) = address(gateway)
+                .call(abi.encodeWithSignature(sigs[i], owner, AMOUNT, address(USDC)));
             assertFalse(ok, sigs[i]);
         }
         assertEq(_usdcBalance(address(gateway)), AMOUNT);

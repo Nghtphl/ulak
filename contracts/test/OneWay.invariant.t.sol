@@ -208,9 +208,7 @@ contract OneWayInvariantTest is Test {
 
     /// @dev Every USDC paid on C-Chain is either minted on the L1 or still in flight.
     function invariant_PaidEqualsMintedPlusInFlight() public view {
-        assertEq(
-            gateway.totalPaidUsdc6(), minter.totalMintedUsdc6() + handler.undeliveredUsdc6()
-        );
+        assertEq(gateway.totalPaidUsdc6(), minter.totalMintedUsdc6() + handler.undeliveredUsdc6());
     }
 
     /// @dev Locked USDC on C-Chain backs everything minted: gateway balance == accounting.

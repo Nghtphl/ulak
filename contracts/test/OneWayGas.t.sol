@@ -44,7 +44,13 @@ contract MinterMessengerHarness {
         );
         assembly {
             success := call(
-                requiredGasLimit, destination, 0, add(payload, 0x20), mload(payload), 0, 0
+                requiredGasLimit,
+                destination,
+                0,
+                add(payload, 0x20),
+                mload(payload),
+                0,
+                0
             )
         }
     }
@@ -96,7 +102,11 @@ contract OneWayGasTest is Test {
         vm.deal(address(minter), usdc6 * 1e12); // what the mint precompile would do
         uint256 before = address(book).balance;
         bool ok = messenger.execute(
-            address(minter), gasLimit, FUJI_C_ID, gateway, abi.encode(invoiceId, seller, buyer, usdc6)
+            address(minter),
+            gasLimit,
+            FUJI_C_ID,
+            gateway,
+            abi.encode(invoiceId, seller, buyer, usdc6)
         );
         return ok && address(book).balance == before + usdc6 * 1e12;
     }

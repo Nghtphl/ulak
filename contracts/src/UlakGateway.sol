@@ -46,11 +46,11 @@ contract UlakGateway is ITeleporterReceiver, Ownable2Step, ReentrancyGuard {
     uint256 public constant MIN_PAYMENT_USDC6 = 10_000;
     /// @notice Lower bound for `requiredGasLimit`: the most expensive
     /// `UlakMinter.receiveTeleporterMessage` path measured with `forge test --isolate`
-    /// (OneWayGas.t.sol: first delivery with an overpayment, 165,774 + the mint precompile's
-    /// 31,756 = 197,530) plus 30% = 256,789, rounded up. Below it a delivery can run out of gas;
+    /// (OneWayGas.t.sol: first delivery with an overpayment, 167,611 + the mint precompile's
+    /// 31,756 = 199,367) plus 30% = 259,178, rounded up. Below it a delivery can run out of gas;
     /// Teleporter then stores the message as failed and anyone can run it again with
     /// `retryMessageExecution`, so no money is lost, but the payment is late.
-    uint256 public constant MIN_REQUIRED_GAS = 257_000;
+    uint256 public constant MIN_REQUIRED_GAS = 260_000;
 
     IFiatTokenV2 public immutable USDC;
     ITeleporterMessenger public immutable TELEPORTER;
@@ -165,12 +165,13 @@ contract UlakGateway is ITeleporterReceiver, Ownable2Step, ReentrancyGuard {
         if (value < MIN_PAYMENT_USDC6) revert BelowMinimumPayment();
         if (nonce != payNonce(invoiceId, seller, value, salt)) revert InvoiceNonceMismatch();
 
+        totalPaidUsdc6 += value;
         // Reverts unless the signature is from `from`, names this gateway as `to`, is in its
-        // validity window and the nonce is unused.
+        // validity window and the nonce is unused (then the whole call, this write included,
+        // is undone).
         USDC.receiveWithAuthorization(
             from, address(this), value, validAfter, validBefore, nonce, signature
         );
-        totalPaidUsdc6 += value;
 
         messageID = TELEPORTER.sendCrossChainMessage(
             TeleporterMessageInput({

@@ -101,8 +101,9 @@ contract UlakMinter is ITeleporterReceiver, Ownable2Step {
 
         totalMintedUsdc6 += amountUsdc6;
         uint256 value = amountUsdc6 * SCALE;
+        // Emitted first (checks-effects-interactions); if either call reverts, so does the event.
+        emit MintedForInvoice(invoiceId, buyer, amountUsdc6);
         NATIVE_MINTER.mintNativeCoin(address(this), value);
         INVOICE_BOOK.receiveFromMinter{value: value}(invoiceId, seller, buyer);
-        emit MintedForInvoice(invoiceId, buyer, amountUsdc6);
     }
 }

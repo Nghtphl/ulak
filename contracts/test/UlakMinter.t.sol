@@ -205,10 +205,10 @@ contract UlakMinterTest is Test {
 
     function test_Receive_MintsScaledAndPaysInvoice() public {
         uint256 id = _invoice(1_000_000);
-        vm.expectEmit(address(book));
-        emit PaymentApplied(id, buyer, seller, 600_000, 600_000, InvoiceBook.Status.Partial);
         vm.expectEmit(address(minter));
         emit MintedForInvoice(id, buyer, 600_000);
+        vm.expectEmit(address(book));
+        emit PaymentApplied(id, buyer, seller, 600_000, 600_000, InvoiceBook.Status.Partial);
         _deliver(id, buyer, 600_000);
 
         assertEq(nm.totalMinted(), 600_000 * SCALE, "6 -> 18 decimals");

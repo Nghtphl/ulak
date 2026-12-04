@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
-import {WarpMessage} from "@avalabs/subnet-evm-contracts@1.2.2/contracts/interfaces/IWarpMessenger.sol";
+import {
+    WarpMessage
+} from "@avalabs/subnet-evm-contracts@1.2.2/contracts/interfaces/IWarpMessenger.sol";
 
 /// @notice TEST MOCK of the subnet-evm Warp precompile (0x0200..05), etched with vm.etch. The
 /// Fuji fork has no Warp precompile (it is native code in the node), so the real

@@ -236,9 +236,10 @@ contract OneWayIntegrationForkTest is OneWayForkBase {
         address attacker = makeAddr("attacker");
         warp.setChainOf(FUJI_TELEPORTER, FUJI_C_ID);
         vm.prank(attacker);
-        ITeleporterMessenger(FUJI_TELEPORTER).sendCrossChainMessage(
-            _input(abi.encode(uint256(1), seller, attacker, uint256(5_000_000)))
-        );
+        ITeleporterMessenger(FUJI_TELEPORTER)
+            .sendCrossChainMessage(
+                _input(abi.encode(uint256(1), seller, attacker, uint256(5_000_000)))
+            );
         vm.recordLogs();
         _relayLast();
         Vm.Log[] memory logs = vm.getRecordedLogs();
