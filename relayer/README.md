@@ -32,8 +32,9 @@ relayer/run.sh stop     # stop and remove
   including the L1's, and the relayer cannot reach the L1 validator (0/100 stake, see below).
   `relayers-all` is `up`, and C-Chain → L1 delivery does not need the L1 validator, so this does
   not affect payments. Watch the logs (`relayer/run.sh logs`), not `/health`.
-- Budget: one delivery costs at most 803,092 gas on the L1 (`OneWayDeliveryBudget.fork.t.sol`),
-  about 0.0008 native at the 1 gwei base fee; 0.5 native covers about 600 deliveries.
+- Budget: one delivery costs at most 803,092 gas on the L1 (upper bound,
+  `OneWayDeliveryBudget.fork.t.sol`). The two live deliveries used 456,690 and 383,693 gas at
+  1 gwei (0.00084 native together), so the 0.5 native covers several hundred deliveries.
 
 ## Missed blocks are not processed
 
