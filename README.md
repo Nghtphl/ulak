@@ -100,7 +100,7 @@ and the explorer for verified source. If your project deploys nothing, write
 
 Avalanche's own contracts we call (not ours): TeleporterMessenger v1 `0x253b2784c75e510dD0fF1da844684a1aC0aa5fcf` on both chains, Circle USDC `0x5425890298aed601595a70AB815c96711a31Bc65` on Fuji.
 
-¹ Chain 362699 is not in Builder Hub's chain catalog, so its explorer pages open only for visitors who added the L1 in Builder Console. Anyone can read the same data with `cast receipt <tx> --rpc-url {L1 RPC from §3.3}`.
+¹ Chain 362699 is not in Builder Hub's chain catalog, so its explorer pages open only for visitors who added the L1 in Builder Console. Anyone can read the same data with `cast receipt <tx> --rpc-url {L1 RPC from §3.3}`. The frontend's `/l1/tx/<hash>` page does the same for every visitor (§3.3).
 ² The Builder Hub verifier only accepts catalogued chains. Instead, `contracts/script/deploy/deploy.sh ow-l1-bytecode` deploys the same sources with the same constructor arguments on a local anvil and compares the runtime code: all three match.
 
 ### 3.2 Transactions the demo shows
@@ -125,7 +125,7 @@ After the demo: `UlakGateway.totalPaidUsdc6` = `UlakMinter.totalMintedUsdc6` = 1
 |---|---|
 | **Name / chain ID** | Ulak, EVM chain ID 362699, blockchain ID `Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk`, subnet `2trTwiC4SQFZd9mNEr3juqUSzkC1y73qEWqSPMQjHnFejoQ6CP` (Fuji) |
 | **RPC URL** | `https://managed-nodes.avax.network/ext/bc/Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk/rpc` |
-| **Explorer** | [Builder Hub](https://build.avax.network/explorer/fuji/362699) (see note ¹ above) |
+| **Explorer** | Our own L1 transaction page, `/l1/tx/<hash>` on the Ulak frontend: it reads the receipt from the L1 RPC above, decodes Ulak's events and gives the `curl` command to check it yourself. Its public URL is pending until the frontend is deployed. Secondary: [Builder Hub](https://build.avax.network/explorer/fuji/362699), which opens only for visitors who added the L1 in Builder Console (note ¹ above) |
 | **Gas token, validators, allowlists** | Native coin = USDC (18 decimals), minted only by UlakMinter against USDC locked on C-Chain. One validator (Builder Console managed node, weight 100), validator manager on Fuji C-Chain. Precompiles: txAllowList (only allowlisted addresses send transactions), nativeMinter, rewardManager (fees go to the treasury), Warp (`requirePrimaryNetworkSigners: true`) |
 | **Why not C-Chain** | (1) Permissioned access: txAllowList lets only KYC-approved sellers and our relayer transact. (2) USDC as gas: nativeMinter mints the native coin 1:1 against USDC locked on C-Chain, so sellers are paid and pay fees in the same dollars and never need AVAX. (3) Fees go to the project treasury through rewardManager instead of being burned. |
 

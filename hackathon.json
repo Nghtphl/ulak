@@ -28,7 +28,7 @@
     "name": "Ulak",
     "chainId": 362699,
     "rpcUrl": "https://managed-nodes.avax.network/ext/bc/Aa4ibAsZfzrEXtDa13xEYiF7PA4iAZd5ARb16jrjixTxGvjBk/rpc",
-    "explorer": "https://build.avax.network/explorer/fuji/362699",
+    "explorer": "pending",
     "gasToken": "USDC",
     "whyNotCChain": "A B2B payments chain needs three things C-Chain cannot give: (1) permissioned access: the txAllowList precompile lets only KYC-approved sellers and our relayer send transactions; (2) USDC as gas: the nativeMinter precompile mints the native coin 1:1 against USDC locked on C-Chain (UlakGateway), so sellers are paid and pay fees in the same dollars and never need AVAX; (3) fees go to the project treasury through the rewardManager precompile instead of being burned."
   },

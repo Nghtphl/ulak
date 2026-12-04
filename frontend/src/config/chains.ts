@@ -17,7 +17,7 @@ export const ulakL1 = defineChain({
   nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
   rpcUrls: { default: { http: publicEnv.l1RpcUrl ? [publicEnv.l1RpcUrl] : [] } },
   blockExplorers: {
-    default: { name: "Builder Hub Explorer", url: "https://build.avax.network/explorer/fuji/362699" },
+    default: { name: "Builder Hub Explorer", url: "https://build.avax.network/explorer/fuji/362699" /* see BUILDER_HUB_L1 */ },
   },
   testnet: true,
 });
@@ -25,21 +25,25 @@ export const ulakL1 = defineChain({
 /**
  * Explorer links. Snowtrace paths are the standard ones.
  *
- * Builder Hub explorer, checked 2026-12-04 in ava-labs/builders-hub
- * app/(home)/explorer/[network]/[chain]/{tx/[txHash],address/[address]}: the sub-paths exist.
- * But chain 362699 is not in constants/l1-chains.json, so the page treats it as a custom chain and
- * reads it from the visitor's own Builder Console list (localStorage); any other visitor sees
- * "Chain Not Found". These links only work for someone who added the L1 in Builder Console.
+ * Ulak L1: the Builder Hub explorer (ava-labs/builders-hub, checked 2026-12-04) shows "Chain Not
+ * Found" for chain 362699 unless the visitor added the L1 in their own Builder Console: the chain
+ * is not in constants/l1-chains.json, Glacier does not know it, and even a listed chain that is not
+ * indexed renders "Not indexed" instead of its tx pages. So L1 tx links go to our own page
+ * (/l1/tx/[hash]), which reads the receipt straight from the L1 RPC; Builder Hub stays a secondary
+ * link. L1 addresses are shown with a copy button instead of a link.
  */
+export const BUILDER_HUB_L1 = "https://build.avax.network/explorer/fuji/362699";
+
 export const explorer = {
   fuji: {
     tx: (hash: string) => `https://testnet.snowtrace.io/tx/${hash}`,
     address: (a: string) => `https://testnet.snowtrace.io/address/${a}`,
   },
   l1: {
-    home: "https://build.avax.network/explorer/fuji/362699",
-    // paths verified; resolves only for visitors who added the L1 in Builder Console (see above)
-    tx: (hash: string) => `https://build.avax.network/explorer/fuji/362699/tx/${hash}`,
-    address: (a: string) => `https://build.avax.network/explorer/fuji/362699/address/${a}`,
+    /** In-app page, works for every visitor. */
+    tx: (hash: string) => `/l1/tx/${hash}`,
+    /** Works only for visitors who added Ulak L1 in Builder Console. */
+    builderHubTx: (hash: string) => `${BUILDER_HUB_L1}/tx/${hash}`,
+    builderHubAddress: (a: string) => `${BUILDER_HUB_L1}/address/${a}`,
   },
 } as const;
