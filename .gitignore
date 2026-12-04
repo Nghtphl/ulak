@@ -29,3 +29,6 @@ artifacts/
 !.vscode/extensions.json
 !.vscode/mcp.json
 *.log
+
+# Claude Code local settings (per machine, may hold permissions or tokens)
+.claude/settings.local.json
