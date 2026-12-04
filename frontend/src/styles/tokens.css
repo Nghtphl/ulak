@@ -1,0 +1,5 @@
+/* Design tokens go here when the visual design arrives (ui-postmark-final). Pages use semantic
+   HTML and the data-state attributes below, so styling can be added without touching logic. */
+:root {
+  color-scheme: light dark;
+}

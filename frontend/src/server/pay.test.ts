@@ -142,7 +142,7 @@ describe("rate limit and mutex", () => {
     const run = createMutex();
     const order: string[] = [];
     const job = (name: string, ms: number, fail = false) => () =>
-      new Promise<string>((res, rej) => setTimeout(() => { order.push(name); fail ? rej(new Error(name)) : res(name); }, ms));
+      new Promise<string>((res, rej) => setTimeout(() => { order.push(name); if (fail) rej(new Error(name)); else res(name); }, ms));
     const a = run(job("a", 20, true));
     const b = run(job("b", 1));
     await expect(a).rejects.toThrow("a");
