@@ -7,7 +7,7 @@
     "base-url": "https://api.avax-test.network"
   },
   "storage-location": "/data/icm-relayer-storage",
-  "process-missed-blocks": true,
+  "process-missed-blocks": false,
   "source-blockchains": [
     {
       "subnet-id": "11111111111111111111111111111111LpoYY",

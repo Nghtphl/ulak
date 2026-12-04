@@ -22,6 +22,15 @@ relayer/run.sh logs     # follow logs
 relayer/run.sh stop     # stop and remove
 ```
 
+## Missed blocks are not processed
+
+`process-missed-blocks` is `false`. On start, icm-relayer v1.8.4 catches up with `eth_getLogs` over
+200 blocks at a time (`MaxBlocksPerRequest = 200` in `vms/evm/subscriber.go`), and the public Fuji
+RPC answers at most 100 blocks. With catch-up on, the relayer exited on every start and restarted
+752 times on 2026-12-04, hitting the public RPC each time until it rate-limited us. With it off, the
+relayer starts from the chain head: a message sent while the relayer is down is not picked up later
+and has to be relayed by hand.
+
 ## Known problem
 
 To relay **L1 → C-Chain** the relayer must collect BLS signatures from the L1 validators over
