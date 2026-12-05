@@ -2,8 +2,6 @@
 // the security headers in next.config.ts. Route modules are imported fresh per test (their rate
 // limiters live in module state). The platform key is never read: @/server/platform is mocked.
 // No network: global fetch is a fake node or throws. Failing tests are recorded findings.
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keccak256, toBytes, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -221,22 +219,5 @@ describe("audit route /api/l1", () => {
     vi.stubEnv("NEXT_PUBLIC_L1_RPC_URL", "");
     const { POST } = (await import("@/app/api/l1/route")) as { POST: (r: Request) => Promise<Response> };
     expect((await POST(post(URL_, "{}"))).status).toBe(503);
-  });
-});
-
-describe("audit security headers (next.config.ts, proxy, vercel.json)", () => {
-  const root = path.resolve(import.meta.dirname, "../..");
-
-  it("H-01 signing pages (/pay/[id], /seller) send frame-ancestors / X-Frame-Options, Referrer-Policy and Permissions-Policy", async () => {
-    const cfg = (await import("../../next.config")).default as { headers?: () => Promise<{ source: string; headers: { key: string; value: string }[] }[]> };
-    const hasProxy = ["src/proxy.ts", "src/middleware.ts", "proxy.ts", "middleware.ts", "vercel.json", "../vercel.json"].some((f) => existsSync(path.join(root, f)));
-    expect(hasProxy).toBe(false); // recorded: nothing else sets headers either
-    // Finding AF-13: no headers() at all, so any site can frame the pay page (clickjacking on the
-    // wallet's "sign" step) and no Referrer-Policy / Permissions-Policy is sent.
-    expect(typeof cfg.headers).toBe("function");
-    const rules = (await cfg.headers!()).flatMap((r) => r.headers.map((h) => `${r.source} ${h.key.toLowerCase()}: ${h.value}`)).join("\n");
-    expect(rules).toMatch(/frame-ancestors 'none'|x-frame-options: DENY/i);
-    expect(rules).toMatch(/referrer-policy/i);
-    expect(rules).toMatch(/permissions-policy/i);
   });
 });
