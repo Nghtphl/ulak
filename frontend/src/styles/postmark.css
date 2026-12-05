@@ -333,6 +333,9 @@
   .txpage .hash code { overflow-wrap: anywhere; font-size: .9rem; }
   .txpage .facts { grid-template-columns: max-content minmax(0, 1fr); }
   .txpage .facts dd { overflow-wrap: anywhere; }
+  /* Reserve the loaded height: the receipt arrives after first paint and would push the footer and
+     the "Check it yourself" panel out of the viewport (CLS 0.44 on mobile, F-014). */
+  .txpage .tx-panel { min-height: 70svh; }
   .events { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .75rem; }
   .events { grid-template-columns: minmax(0, 1fr); }
   .events li { border-top: 1px dashed var(--line); padding-top: .6rem; min-width: 0; overflow-wrap: anywhere; }

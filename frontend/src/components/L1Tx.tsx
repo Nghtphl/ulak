@@ -86,7 +86,7 @@ export function L1Tx({ hash }: { hash: string }) {
   return (
     <>
       {head}
-      <section className="panel" style={{ marginTop: "1.25rem" }} aria-labelledby="tx-facts">
+      <section className="panel tx-panel" style={{ marginTop: "1.25rem" }} aria-labelledby="tx-facts">
         <h2 id="tx-facts">Read from the Ulak L1 RPC</h2>
         {q.isPending ? (
           <Loading what="the receipt" />
