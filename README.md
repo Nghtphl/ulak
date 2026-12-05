@@ -13,7 +13,7 @@ Ulak is an app that lets small businesses selling abroad collect their invoices 
 - **The seller** creates an invoice and sends the buyer a payment link.
 - **The buyer** opens the link and gives one approval in their wallet; they do not need to buy any other coin to pay fees.
 - **Then** the money reaches the seller within seconds, the invoice turns "Paid" on its own, and a record is ready for the accountant.
-- **Why trust it:** every payment can be checked publicly, and the site shows live proof that every dollar paid out is backed.
+- **Why trust it:** every payment can be checked publicly, and the site shows live proof that every dollar on the Ulak L1 is backed.
 
 Developers: everything technical starts at §1.
 
