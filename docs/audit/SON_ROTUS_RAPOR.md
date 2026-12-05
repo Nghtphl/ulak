@@ -71,3 +71,12 @@ Karar: ONAY, engelleyici yok. Düşük notlar: (a) `frame-ancestors 'none'` uygu
 - **Doküman düzeltmeleri:** "üç tarayıcı" → Chromium ve WebKit (Firefox 159 bu macOS'ta profil oluşturamıyor; sandbox dışında da denendi); ücretlerin yakılması ve hazineye gitmesi netleştirildi (`rewardManager` ödül adresi hazine; 53.295.000.053.295 wei ödül adresi ayarlanmadan önce yakılmış, hazinede 6.456.921.006.456.921 wei); coverage yeniden ölçüldü; relayer saatlik yeniden başlama doğru haliyle.
 - **SF-1 için doğrulanmış aday:** `https://avalanche-fuji-c-chain-rpc.publicnode.com` 200 ve 2.000 blokluk `eth_getLogs`'u yanıtladı (2.000 blokta QA ödemelerinin 2 mesajı döndü) ve `wss://…publicnode.com` `newHeads` aboneliğini kabul etti. dRPC (ücretsiz planda 100 blok), Blast (kapanmış), Ankr ve BlockPI (anahtar gerekli), Omniatech (521) uygun değil. Canlı relayer'ı değiştirmek sizin kararınız.
 - **Bilerek ertelendi:** L-030/L-040 (önbellek semantiği, risk), `/pay/N` CLS (önceki deneme kötüleştirdi), UM-6…UM-9 (soft 404 mimari değişiklik), `rate-limit.ts` dolu tabloda büyüme (10 bin engelli IP gerektirir, kuramsal).
+
+## SF-1 uygulandı (kullanıcı kararı, 2026-12-05 08:44 UTC)
+- Preflight: uçuşta ödeme yoktu. `config.json` yedeklendi (`~/Projects/ulak/relayer/config.json.bak-sf1`), yalnızca Fuji kaynak `rpc` ve `ws` adresleri publicnode yapıldı (inode korunarak yerinde yazıldı), relayer bir kez yeniden başlatıldı.
+- `watchdog.sh` ve `deliver.sh` Fuji'yi `.env` `FUJI_RPC_URL` (`api.avax-test.network`) üzerinden okuyor; yedek yol bağımsız, değişiklik gerekmedi.
+- Doğrulama: canlı 0,01 USDC ödeme (fatura 5; L1 oluşturma `0xa35235e6…`, Fuji `0x50cf0699…` → L1 `0xa1c4c7ea…`), relayer'ın kendisi **3 sn**'de teslim etti (blok zamanları), watchdog günlüğünde kayıt yok, fatura 5 Paid. 08:44–09:52 UTC arası yeniden başlama 0, dinleyici hatası 0; önceden her saat başı çöken catch-up bu kez sorunsuz geçti.
+- Bütçe: Fuji 3 ödeme / 0,11 USDC (≤8 / 0,20), L1 7 işlem (≤12).
+- Geri dönüş: `cd ~/Projects/ulak/relayer && cat config.json.bak-sf1 > config.json && docker restart ulak-icm-relayer`.
+- Not: `~/Projects/ulak` checkout'unda `relayer/config.json` artık commit edilmemiş değişiklik olarak görünür (aynı değişiklik main'de `9e71209`); orada `git pull` öncesi `git checkout relayer/config.json` gerekebilir, içerik aynıdır.
+- Zincir sayıları artık paid = minted = 1.130.000 usdc6 (README §3.2'deki 00:38 UTC okuması tarihli olarak doğru).

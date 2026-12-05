@@ -72,7 +72,8 @@ nothing else changed. `watchdog.sh` and `deliver.sh` read Fuji from `FUJI_RPC_UR
 (`api.avax-test.network`), so the recovery path does not depend on publicnode. Verification: a live
 0.01 USDC payment (invoice 5; Fuji `0x50cf06999c651ab9d2b98dfa221df0cb765267980092da49280b1528f2f671c3` →
 L1 `0xa1c4c7eab9897007e11c3e98b502745378f609d6a9fb563addb613fd033207b4`) was delivered by the relayer
-itself 3 s later by block times, with no watchdog entry, and the relayer has not restarted since.
+itself 3 s later by block times, with no watchdog entry. Watched until 09:52 UTC: no restart and no
+listener error through the hourly catch-up that ended every previous hour in a restart.
 
 The config file is bind-mounted read-only as a single file, so edit it **in place** (a `jq … > tmp && mv`
 gives it a new inode that the running container never sees). Rollback to the previous endpoints:
