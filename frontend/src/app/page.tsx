@@ -13,7 +13,7 @@ export default function Home() {
           <h1 id="hero-title">The buyer signs once; Ulak delivers the payment.</h1>
           <p className="lead">
             USDC invoices for exporters. Your buyer abroad pays with one signature and no AVAX. The payment crosses from Avalanche C-Chain to your Ulak L1, where only
-            verified businesses can transact.
+            approved businesses can transact.
           </p>
           <PayLookup />
         </div>
@@ -67,7 +67,7 @@ export default function Home() {
           <li className="reveal">
             <ChainBadge chain="l1" />
             <h3>You issue the invoice</h3>
-            <p>Only KYC-verified wallets can send transactions on Ulak L1.</p>
+            <p>You create it from your approved wallet on Ulak L1, paying its small gas fee.</p>
           </li>
           <li className="reveal">
             <ChainBadge chain="c" />

@@ -358,7 +358,7 @@ function CreateInvoice({ blocked, onCreated }: { blocked: boolean; onCreated: (i
           </div>
           <div>
             <label className="field" htmlFor="f-ref">
-              <span>Your invoice number</span>
+              <span>Reference</span>
               <input className="text-input" id="f-ref" autoComplete="off" value={ref} onChange={(e) => setRef(e.target.value)} aria-invalid={refError ? true : undefined} aria-describedby="f-ref-error" />
             </label>
             <p className="field-error" id="f-ref-error" aria-live="polite" hidden={!refError}>

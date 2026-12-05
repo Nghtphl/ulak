@@ -67,7 +67,7 @@ export function PayLookup() {
         </a>
       </div>
       <p className="sub" style={{ margin: ".75rem 0 0" }}>
-        No AVAX for your buyer · one signature · network fees paid by Ulak
+        No AVAX for your buyer · one signature · Ulak pays the buyer’s network fees
       </p>
       <form
         ref={form}

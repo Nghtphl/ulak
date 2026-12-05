@@ -66,7 +66,7 @@ test("seller issues a son_rotus invoice on Ulak L1 @live", async ({ page }) => {
   await connect(page);
   await expect(page.getByRole("heading", { name: "Issue a new invoice" })).toBeVisible({ timeout: 60_000 });
   await page.getByLabel("Amount").fill("0.10");
-  await page.getByLabel("Your invoice number").fill("son_rotus test");
+  await page.getByLabel("Reference").fill("son_rotus test");
   await page.getByRole("button", { name: "Create invoice" }).click();
   const printed = page.locator(".printed");
   await expect(printed).toContainText(/Invoice #\d+/, { timeout: 120_000 });
