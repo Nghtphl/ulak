@@ -405,7 +405,7 @@ Environment variables are listed in `frontend/.env.example`. Public ones (`NEXT_
 
 | Name | Role in this project | GitHub | Contact (X / LinkedIn) |
 |---|---|---|---|
-| Yakup Bozkurt | Full-stack (solo team) | [Nghtphl](https://github.com/Nghtphl) | TODO |
+| Yakup Bozkurt | Full-stack (solo team) | [Nghtphl](https://github.com/Nghtphl) | [X @YakupBO10591700](https://x.com/YakupBO10591700) · [LinkedIn](https://www.linkedin.com/in/yakup-bozkurt-5154002ab/) |
 
 **After the hackathon:** Yes. Next steps: open the L1 → C-Chain direction (refund and exit, §13), replace the manual KYC with a provider, and run a pilot with a few exporters.
 
