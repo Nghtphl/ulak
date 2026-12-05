@@ -106,7 +106,17 @@ function checkGit() {
 }
 
 // ── onchain ───────────────────────────────────────────────────────────────
+// Paced per host: the managed Ulak L1 node answers 429 after ~20 quick requests from one IP, and a
+// 429 can make the live relayer exit. At most ~1.6 requests/s per host (son_rotus SF-7).
+const lastCall = new Map();
+async function pace(url) {
+  const host = new URL(url).host;
+  const wait = (lastCall.get(host) ?? 0) + 600 - Date.now();
+  lastCall.set(host, Math.max(Date.now(), (lastCall.get(host) ?? 0) + 600));
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+}
 async function rpc(url, method, params) {
+  await pace(url);
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(15000) });
   const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result;
 }
