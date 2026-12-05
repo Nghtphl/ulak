@@ -42,3 +42,9 @@ Format: ID · time (Europe/Istanbul) · question · options · choice · why.
 
 ## D-11 · 02:50 · Live test expectation corrected (not an app fix)
 - After the final payment the test reloaded `/pay/4?tx=…` and expected the closed-invoice panel ("This invoice is paid."). With `?tx=` the page shows that payment's receipt instead ("Paid in full", stamp Paid); the payment itself was delivered (L1 `0xaefec240…`). The test was wrong; it now checks "Paid in full" and the Paid stamp.
+
+## D-12 … D-15 (Phase 5/6)
+- D-12: scripts edited in this worktree (`relayer/deliver.sh`, `relayer/README.md`) affect the live relayer's host only after release, because `~/Projects/ulak` is not touched; no relayer restart was needed.
+- D-13: the full Playwright run uses `--workers 1`; with parallel workers the replay proxy queues cache misses and 45 s waits flake. Chromium 234/234 on one worker.
+- D-14: `/api/pay` viem transport uses `retryCount: 0` and a 10 s timeout so a 429 or timeout is reported, never silently retried three times (F-011).
+- D-15: `scripts/check-submission.mjs` paces RPC calls at 600 ms per host (SF-7) so the check cannot trigger the managed node's 429.
