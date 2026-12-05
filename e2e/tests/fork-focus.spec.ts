@@ -38,3 +38,14 @@ test("F-015: a rejected signature returns focus to the pay panel @fork", async (
   await expect(page.getByText(/You cancelled the signature/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pay with USDC" })).toBeFocused();
 });
+
+test("F-015: signing again from a failed receipt keeps focus on the receipt @fork", async ({ page }) => {
+  await installWallet(page, { address: BUYER });
+  const sign = await ready(page);
+  await sign.click();
+  const receipt = page.getByRole("heading", { name: "Payment receipt" });
+  await expect(receipt).toBeFocused();
+  // In the failed state the pay panel is shown again under the receipt.
+  await page.getByRole("button", { name: /^Sign & pay/ }).click();
+  await expect(receipt).toBeFocused();
+});

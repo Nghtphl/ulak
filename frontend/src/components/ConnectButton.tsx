@@ -39,8 +39,12 @@ export function ConnectButton() {
   useEffect(() => {
     if (!acted.current) return;
     acted.current = false;
-    box.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    // Only if the clicked button is gone (focus on <body>): another ConnectButton on the page (header
+    // and pay panel share the wallet state) or the user may already have put focus elsewhere.
+    if (!document.activeElement || document.activeElement === document.body) box.current?.querySelector<HTMLButtonElement>("button")?.focus();
   }, [connected]);
+  // A rejected or failed connect must not leave the flag set for a later, unrelated change.
+  const settled = { onError: () => void (acted.current = false) };
 
   if (connected)
     return (
@@ -61,7 +65,7 @@ export function ConnectButton() {
     acted.current = true;
     if (discovered.length > 1) return setChoosing(true);
     const c = discovered[0] ?? generic;
-    if (c) connect({ connector: c });
+    if (c) connect({ connector: c }, settled);
   }
 
   return (
@@ -79,7 +83,7 @@ export function ConnectButton() {
               onClick={() => {
                 acted.current = true;
                 setChoosing(false);
-                connect({ connector: c });
+                connect({ connector: c }, settled);
               }}
             >
               <span className="spinner" aria-hidden="true" />

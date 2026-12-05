@@ -92,20 +92,25 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
     enabled: !!address,
   });
 
-  // Focus follows the panel that replaces the one the user acted in (F-015): "Sign & pay" unmounts
-  // the pay panel (and the focused button) for the receipt, and "Try again" / "start over" bring the
-  // pay panel back. Only after a user action, so a receipt resumed from ?tx= does not take focus.
-  const acted = useRef(false);
+  // Focus follows the panel that replaces the one the user acted in (F-015): "Sign & pay" (also
+  // from a failed receipt, and "Pay the remaining") unmounts the focused button for the receipt;
+  // "Try again", "start over" and a rejected signature bring the pay panel back. A user action
+  // names the target; it is focused once it exists and only if the focused element was removed
+  // (focus on <body>), so a receipt resumed from ?tx= or a user who moved on is left alone.
+  const want = useRef<"journey" | "pay" | null>(null);
   const journeyTitle = useRef<HTMLHeadingElement>(null);
   const payTitle = useRef<HTMLHeadingElement>(null);
   const closedPanel = useRef<HTMLElement>(null);
-  const journeyShown = state.stage !== "idle" && state.stage !== "rejected";
   useEffect(() => {
-    if (!acted.current) return;
-    (journeyShown ? journeyTitle.current : (closedPanel.current ?? payTitle.current))?.focus();
-  }, [journeyShown]);
+    if (!want.current) return;
+    const el = want.current === "journey" ? journeyTitle.current : (closedPanel.current ?? payTitle.current);
+    if (!el) return;
+    want.current = null;
+    if (!document.activeElement || document.activeElement === document.body) el.focus();
+  });
+  const journeyShown = state.stage !== "idle" && state.stage !== "rejected";
   const restart = () => {
-    acted.current = true;
+    want.current = "pay";
     reset();
   };
 
@@ -169,7 +174,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
     const value = override ?? (amount.ok ? amount.value : null);
     if (value === null || !connector || !address || !bridge || !inv || !target.ok) return;
     setFailedAt(undefined);
-    acted.current = true;
+    want.current = "journey";
     dispatch({ type: "SIGN_REQUESTED" });
     let payment;
     try {
@@ -197,7 +202,10 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
         signature,
       };
     } catch (err) {
-      if (isUserRejection(err)) return dispatch({ type: "SIGN_REJECTED" });
+      if (isUserRejection(err)) {
+        want.current = "pay";
+        return dispatch({ type: "SIGN_REJECTED" });
+      }
       setFailedAt("signing");
       return fail(err);
     }

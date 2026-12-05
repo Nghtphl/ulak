@@ -13,7 +13,9 @@ export const OPEN_PAY_EVENT = "ulak:open-pay";
  * sessionStorage for the landing's first effect.
  */
 export const FOCUS_PAY_KEY = "ulak:focus-pay";
-export function requestPayFocus() {
+export function requestPayFocus(e?: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; button: number }) {
+  // A modified click opens another tab or window; this tab does not navigate.
+  if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)) return;
   try {
     sessionStorage.setItem(FOCUS_PAY_KEY, "1");
   } catch {
@@ -40,7 +42,7 @@ export function SiteHeader() {
             href="/#pay"
             aria-current={path.startsWith("/pay") ? "page" : undefined}
             onClick={(e) => {
-              if (path !== "/") return requestPayFocus();
+              if (path !== "/") return requestPayFocus(e);
               e.preventDefault();
               window.dispatchEvent(new Event(OPEN_PAY_EVENT));
             }}
