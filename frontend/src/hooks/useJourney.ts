@@ -20,8 +20,9 @@ export function useJourney(invoiceId: string, bridge: BridgeAdapter | null) {
   const [notice, setNotice] = useState<string | null>(null);
 
   /** Drops the remembered tx of this invoice (localStorage and ?tx=). */
-  const forget = useCallback(() => {
-    localStorage.removeItem(storageKey(invoiceId));
+  const forget = useCallback((hash?: string) => {
+    // With a hash: only that one (a rejected ?tx= must not erase this invoice's real stored payment).
+    if (!hash || localStorage.getItem(storageKey(invoiceId)) === hash) localStorage.removeItem(storageKey(invoiceId));
     const url = new URL(window.location.href);
     url.searchParams.delete("tx");
     window.history.replaceState(null, "", url);
@@ -57,7 +58,7 @@ export function useJourney(invoiceId: string, bridge: BridgeAdapter | null) {
           if (stop) return;
           const mismatch = r.status === "success" ? receiptMismatch(bridge.invoiceIdFromReceipt(r), invoiceId) : null;
           if (mismatch) {
-            forget();
+            forget(state.txHash!);
             setNotice(mismatch);
             return dispatch({ type: "RESET" });
           }

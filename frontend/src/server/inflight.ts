@@ -56,10 +56,11 @@ export function createInflight(now: () => number = Date.now): Inflight {
       if (auths.size > 1_000) for (const [a, u] of auths) if (now() > u) auths.delete(a);
       auths.set(authKey, now() + TTL_MS);
       return () => {
-        const cur = byInvoice.get(k);
-        if (cur) {
-          cur.reserved -= amount;
-          if (cur.reserved <= 0n) byInvoice.delete(k);
+        // Only the entry this reservation went into: a newer one (the old one expired or was
+        // overtaken by the L1) belongs to other payments.
+        if (byInvoice.get(k) === e) {
+          e.reserved -= amount;
+          if (e.reserved <= 0n) byInvoice.delete(k);
         }
         auths.delete(authKey);
       };

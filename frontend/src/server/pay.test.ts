@@ -240,4 +240,12 @@ describe("in-flight payments (son_rotus F-003, F-007, F-011)", () => {
     expect("error" in out.body && out.body.error).toMatch(/0\.005 USDC due.*Pay 10(\.00)? USDC, or at most 9\.99 USDC/);
     expect(code(await handlePay(await signedBody({ value: 9_990_000n }), d))).toBe("ok");
   });
+
+  it("a 429 from the RPC is a definite refusal: reservation released, retry allowed", async () => {
+    const { HttpRequestError } = await import("viem");
+    const { d, send } = deps({ send: async () => { throw new HttpRequestError({ url: "https://fuji.example/rpc", status: 429 }); } });
+    expect(code(await handlePay(await signedBody({ value: 10_000_000n }), d))).toBe("send_failed");
+    send.mockImplementation(async () => ("0x" + "ab".repeat(32)) as Hex);
+    expect(code(await handlePay(await signedBody({ value: 10_000_000n }), d))).toBe("ok");
+  });
 });

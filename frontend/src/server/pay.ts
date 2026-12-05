@@ -158,7 +158,11 @@ export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
   } catch (err) {
     // No answer from the node (timeout, connection lost): the signed tx may have reached it and
     // be on its way, so it stays reserved and the buyer must not sign again (F-011).
-    const unknown = err instanceof BaseError && !!err.walk((e) => e instanceof HttpRequestError || e instanceof TimeoutError);
+    // A 4xx / 429 from the RPC is a definite refusal (nothing was sent); a timeout, a dropped
+    // connection or a 5xx is not.
+    const unknown =
+      err instanceof BaseError &&
+      !!err.walk((e) => e instanceof TimeoutError || (e instanceof HttpRequestError && (e.status === undefined || e.status >= 500)));
     if (unknown)
       return fail(502, "send_unconfirmed", "We could not confirm that the payment was sent: Fuji did not answer in time. Do not pay again yet. Reload this invoice in a minute to see whether it was applied.");
     release?.();
