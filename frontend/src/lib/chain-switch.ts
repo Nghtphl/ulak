@@ -2,10 +2,19 @@
 // wallet does not know it (EIP-3085 / EIP-3326).
 import { numberToHex } from "viem";
 import { FUJI_CHAIN_ID, L1_CHAIN_ID, fuji, ulakL1 } from "@/config/chains";
+import { isUserRejection } from "./errors";
 
 export type Eip1193 = { request(args: { method: string; params?: unknown }): Promise<unknown> };
 
 export class ChainUnavailableError extends Error {}
+
+/** The user declined to switch (or add) the network. Not a refused signature: nothing was asked to be signed yet (F-008). */
+export class NetworkSwitchRejectedError extends Error {
+  constructor(chainId: number) {
+    super(`You did not switch your wallet to ${chainId === FUJI_CHAIN_ID ? "Avalanche Fuji" : "Ulak L1"}, so nothing was signed or sent. Switch the network and try again.`);
+    this.name = "NetworkSwitchRejectedError";
+  }
+}
 
 /** wallet_addEthereumChain parameters, or null if the chain cannot be added (no RPC URL). */
 export function addChainParams(chainId: number) {
@@ -38,6 +47,14 @@ export function isUnknownChainError(err: unknown): boolean {
 
 /** Make the wallet's active chain `chainId`, adding it first if needed. */
 export async function ensureChain(provider: Eip1193, chainId: number): Promise<void> {
+  try {
+    await switchChain(provider, chainId);
+  } catch (err) {
+    throw isUserRejection(err) ? new NetworkSwitchRejectedError(chainId) : err;
+  }
+}
+
+async function switchChain(provider: Eip1193, chainId: number): Promise<void> {
   const current = Number(await provider.request({ method: "eth_chainId" }));
   if (current === chainId) return;
   const hex = numberToHex(chainId);

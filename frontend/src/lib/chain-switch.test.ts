@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { addChainParams, ensureChain, isUnknownChainError, type Eip1193 } from "./chain-switch";
+import { NetworkSwitchRejectedError, addChainParams, ensureChain, isUnknownChainError, type Eip1193 } from "./chain-switch";
 
 function wallet(opts: { chain: number; known: number[] }) {
   let chain = opts.chain;
@@ -58,7 +58,10 @@ describe("ensureChain", () => {
         throw { code: 4001, message: "User rejected" };
       },
     };
-    await expect(ensureChain(provider, 43113)).rejects.toMatchObject({ code: 4001 });
+    // F-008: its own error, not something the pay page can mistake for a refused signature.
+    await expect(ensureChain(provider, 43113)).rejects.toThrow(/did not switch your wallet to Avalanche Fuji, so nothing was signed/);
+    await expect(ensureChain(provider, 43113)).rejects.toBeInstanceOf(NetworkSwitchRejectedError);
+    await expect(ensureChain(provider, 43113)).rejects.not.toHaveProperty("code");
   });
 });
 
