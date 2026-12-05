@@ -68,7 +68,7 @@ function deps(o: { l1?: Partial<L1State>; used?: boolean; simulate?: () => Promi
     },
     send,
   };
-  return { d, simulate, send };
+  return { d, simulate, send, l1s };
 }
 
 const code = (r: Awaited<ReturnType<typeof handlePay>>) => ("code" in r.body ? r.body.code : "ok");
@@ -178,5 +178,66 @@ describe("handlePay, one-way bridge (UlakGateway)", () => {
   it("a PayRouter (ictt) nonce is refused by a oneway server, and the reverse", async () => {
     expect(code(await handlePay(await signedBody({ target: ICTT }), deps({ config: onewayConfig }).d))).toBe("nonce_mismatch");
     expect(code(await handlePay(await signedBody({ target: ONEWAY }), deps().d))).toBe("nonce_mismatch");
+  });
+});
+
+describe("in-flight payments (son_rotus F-003, F-007, F-011)", () => {
+  it("a second payment sent before the first reaches the L1 cannot overpay the invoice", async () => {
+    const { d, send, l1s } = deps(); // amount 10, paid 0
+    expect(code(await handlePay(await signedBody({ value: 6_000_000n }), d))).toBe("ok");
+    // The L1 still shows paid 0: only 4 USDC is open.
+    const second = await handlePay(await signedBody({ value: 5_000_000n }), d);
+    expect(code(second)).toBe("payment_in_flight");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(code(await handlePay(await signedBody({ value: 4_000_000n }), d))).toBe("ok");
+    // Both delivered: nothing is in flight any more, the invoice is fully paid.
+    l1s.paid = 10_000_000n;
+    l1s.status = 3;
+    expect(code(await handlePay(await signedBody({ value: 1_000_000n }), d))).toBe("invoice_not_payable");
+  });
+
+  it("delivery of the first payment frees its reservation", async () => {
+    const { d, l1s } = deps();
+    expect(code(await handlePay(await signedBody({ value: 6_000_000n }), d))).toBe("ok");
+    l1s.paid = 6_000_000n;
+    l1s.status = 2;
+    expect(code(await handlePay(await signedBody({ value: 4_000_000n }), d))).toBe("ok");
+  });
+
+  it("two concurrent requests that each fit the open balance: only one is sent", async () => {
+    const { d, send } = deps();
+    const [a, b] = await Promise.all([handlePay(await signedBody({ value: 6_000_000n }), d), handlePay(await signedBody({ value: 5_000_000n }), d)]);
+    expect([code(a), code(b)].sort()).toEqual(["ok", "payment_in_flight"]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refused or failed send releases the reservation", async () => {
+    const sim = deps({ simulate: async () => { throw new Error("boom"); } });
+    expect(code(await handlePay(await signedBody({ value: 10_000_000n }), sim.d))).toBe("simulation_failed");
+    sim.simulate.mockImplementation(async () => ({ request: { simulated: true } }));
+    expect(code(await handlePay(await signedBody({ value: 10_000_000n }), sim.d))).toBe("ok");
+
+    const kyc = deps({ l1: { buyerKyc: false } });
+    expect(code(await handlePay(await signedBody({ value: 10_000_000n }), kyc.d))).toBe("buyer_not_verified");
+    kyc.l1s.buyerKyc = true;
+    expect(code(await handlePay(await signedBody({ value: 10_000_000n }), kyc.d))).toBe("ok");
+  });
+
+  it("a send with no answer keeps the reservation and does not invite a second signature (F-011)", async () => {
+    const { TimeoutError } = await import("viem");
+    const { d, send } = deps({ send: async () => { throw new TimeoutError({ body: {}, url: "https://fuji.example/rpc" }); } });
+    const out = await handlePay(await signedBody({ value: 10_000_000n }), d);
+    expect(code(out)).toBe("send_unconfirmed");
+    expect("error" in out.body && out.body.error).not.toMatch(/not used|retry/);
+    send.mockImplementation(async () => ("0x" + "ab".repeat(32)) as Hex);
+    expect(code(await handlePay(await signedBody({ value: 10_000_000n }), d))).toBe("authorization_in_flight");
+  });
+
+  it("a payment that would leave less than the minimum due is refused, with amounts that work (F-007)", async () => {
+    const { d } = deps(); // 10 open
+    const out = await handlePay(await signedBody({ value: 9_995_000n }), d);
+    expect(code(out)).toBe("leaves_unpayable_rest");
+    expect("error" in out.body && out.body.error).toMatch(/0\.005 USDC due.*Pay 10(\.00)? USDC, or at most 9\.99 USDC/);
+    expect(code(await handlePay(await signedBody({ value: 9_990_000n }), d))).toBe("ok");
   });
 });
