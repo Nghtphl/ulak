@@ -129,14 +129,14 @@ export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
     const [buyerOk, sellerOk] = await Promise.all([isVerified(d.l1, c.kycGate, p.from), isVerified(d.l1, c.kycGate, p.seller)]);
     if (!buyerOk) return refuse(409, "buyer_not_verified", "The paying address is not KYC-verified on Ulak.");
     if (!sellerOk) return refuse(409, "seller_not_verified", "The seller is not KYC-verified on Ulak.");
-  } catch (err) {
+  } catch {
     return refuse(503, "l1_unavailable", "Could not read the invoice on the Ulak L1 right now. Try again in a moment.");
   }
 
   try {
     const used = await d.fuji.readContract({ address: c.usdc, abi: usdcAbi, functionName: "authorizationState", args: [p.from, p.nonce] });
     if (used) return refuse(409, "authorization_used", "This signature was already used.");
-  } catch (err) {
+  } catch {
     return refuse(503, "fuji_unavailable", "Could not reach Avalanche Fuji right now. Try again in a moment.");
   }
 
