@@ -32,10 +32,10 @@ async function tabWalk(page: Page) {
   const order: Record<string, unknown>[] = [];
   let trap = "";
   const seen: string[] = [];
-  await page.locator("body").click({ position: { x: 1, y: 1 } }).catch(() => {});
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   for (let i = 0; i < 70; i++) {
     await page.keyboard.press("Tab");
+    await page.waitForTimeout(120); // let the skip link's hide/show settle before measuring
     const info = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body || el === document.documentElement) return null;

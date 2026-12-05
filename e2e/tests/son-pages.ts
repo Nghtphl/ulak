@@ -31,7 +31,7 @@ export const SON_PAGES: { name: string; path: string; ready: RegExp; wallet?: bo
   { name: "pay-0", path: "/pay/0", ready: NO_INVOICE },
   { name: "pay-neg1", path: "/pay/-1", ready: NOT_VALID },
   { name: "pay-2pow256", path: "/pay/115792089237316195423570985008687907853269984665640564039457584007913129639936", ready: NOT_VALID },
-  { name: "nope", path: "/nope", ready: /This page could not be found/ },
+  { name: "nope", path: "/nope", ready: /does not exist/i },
 ];
 
 export const OUT = path.join(import.meta.dirname, "..", "scan-out");

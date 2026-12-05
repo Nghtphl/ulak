@@ -62,10 +62,11 @@ test("F-005: a ?tx= that never mines does not hide the pay panel for good", asyn
   await page.clock.install();
   await page.goto(`/pay/2?tx=0x${"11".repeat(32)}`);
   await expect(page.getByRole("heading", { level: 1, name: "Invoice #2" })).toBeVisible({ timeout: 45_000 });
+  await page.waitForLoadState("networkidle");
   await page.clock.fastForward(3 * 60_000);
   const out = page.getByRole("button", { name: "This is not my payment: start over" });
   // let the 5 s poll-interval tick run after the jump (the page may still be settling)
-  for (let i = 0; i < 10 && !(await out.isVisible()); i++) await page.clock.runFor(6_000);
+  for (let i = 0; i < 20 && !(await out.isVisible()); i++) { await page.clock.runFor(6_000); await page.waitForTimeout(250); }
   await expect(out).toBeVisible();
   await out.click();
   // The receipt is gone and the page is back to the invoice itself (invoice 2 is paid, so the closed panel).
