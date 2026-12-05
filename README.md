@@ -6,6 +6,28 @@
 
 ![Ulak landing page: the buyer signs once, Ulak delivers the payment, with an example receipt](docs/assets/screenshot-1-home.png)
 
+## In plain words
+
+Ulak is an app that lets small businesses selling abroad collect their invoices in USDC, a digital dollar.
+
+- **The seller** creates an invoice and sends the buyer a payment link.
+- **The buyer** opens the link and gives one approval in their wallet; they do not need to buy any other coin to pay fees.
+- **Then** the money reaches the seller within seconds, the invoice turns "Paid" on its own, and a record is ready for the accountant.
+- **Why trust it:** every payment can be checked publicly, and the site shows live proof that every dollar paid out is backed.
+
+Developers: everything technical starts at §1.
+
+**Key terms**
+
+| Term | In one sentence |
+|---|---|
+| USDC | A digital dollar: one USDC is meant to be worth one US dollar. |
+| Wallet / signature | A wallet is the app that holds a person's digital money; a signature is the one approval the buyer gives in it to pay. |
+| Avalanche C-Chain | The main public Avalanche network, where the buyer's USDC starts. |
+| Avalanche L1 (Ulak L1) | Ulak's own network on Avalanche, where only approved businesses can transact and its own currency, used to pay fees too, is USDC. |
+| ICM / Teleporter | Avalanche's built-in way to send a message from one Avalanche network to another, here to carry each payment to the Ulak L1. |
+| Relayer | A small program run by Ulak that picks up each payment message and delivers it to the Ulak L1. |
+
 ---
 
 ## 1. At a glance
