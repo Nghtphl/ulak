@@ -9,6 +9,7 @@ import { L1_CHAIN_ID, explorer } from "@/config/chains";
 import { publicEnv } from "@/config/env";
 import { l1Client } from "@/lib/clients";
 import { rawError } from "@/lib/errors";
+import { readReceipt } from "@/lib/receipt";
 import { CopyButton } from "./CopyButton";
 import { ChainBadge } from "./receipt/ChainBadge";
 import { Disabled, ErrorBox, Loading } from "./State";
@@ -47,7 +48,7 @@ export function L1Tx({ hash }: { hash: string }) {
     enabled: valid && !!l1Client,
     queryFn: async () => {
       const l1 = l1Client!;
-      const receipt = await l1.getTransactionReceipt({ hash: hash as Hex }).catch(() => null);
+      const receipt = await readReceipt(l1, hash as Hex);
       if (!receipt) return null;
       const block = await l1.getBlock({ blockNumber: receipt.blockNumber });
       return { receipt, timestamp: block.timestamp };
