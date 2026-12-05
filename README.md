@@ -17,7 +17,7 @@
 | **Short description** | USDC invoices for exporters: the buyer abroad pays with one signature and no AVAX. Ulak locks the USDC on Avalanche C-Chain and delivers the same amount, minted against it, to the seller on its own Avalanche L1 over ICM, where only approved businesses can transact. Every unit of the L1's gas token is backed by USDC locked on C-Chain, and the app shows that proof. |
 | **Repository** | https://github.com/Nghtphl/ulak |
 | **Live demo** | [ulak-rho.vercel.app](https://ulak-rho.vercel.app): the frontend on Vercel, reading and writing the live contracts on Fuji and the Ulak L1 |
-| **Demo video** | TODO: 2.5 minutes at most (YouTube, Loom, Drive with public access) |
+| **Demo video** | [https://youtu.be/PcKikbX-nJM](https://youtu.be/PcKikbX-nJM) |
 | **Pitch deck** | N/A — no deck; this README, the live demo and the demo video cover the project. |
 | **Network** | Own Avalanche L1: Ulak (chain ID 362699); payments start on Avalanche Fuji (43113) |
 | **L1 bonus claimed** | Yes, see section 3.3 |
