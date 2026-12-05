@@ -210,7 +210,8 @@
   .site nav a { color: var(--text); text-decoration: none; font-weight: 600; font-size: .95rem; padding: .35rem 0; border-bottom: 2px solid transparent; }
   .site nav a[aria-current="page"] { border-bottom-color: var(--primary); }
   .site nav a:hover { border-bottom-color: var(--border); }
-  .site .connect .btn { min-height: 38px; padding: .35rem .8rem; font-size: .9rem; }
+  /* 44 px like every main action (§7): on /seller and /ops without a wallet it is the only one (UM-11). */
+  .site .connect .btn { min-height: 44px; padding: .35rem .8rem; font-size: .9rem; }
   .site-foot { border-top: 1px solid var(--line); margin-top: 3rem; font-size: .88rem; color: var(--muted); }
   .site-foot .site-in { gap: .5rem 1.5rem; }
   .site-foot a { color: var(--muted); }
@@ -320,6 +321,13 @@
 
 /* Page transitions: React <ViewTransition> in the layout crossfades the page in 200 ms. */
 ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .2s; }
+
+/* Forced colors repaint the transparent underline of every nav link, so the "this page" marker
+   vanished (UM-10). System colors survive: hide the others, show the current one as Highlight. */
+@media (forced-colors: active) {
+  .site nav a:not([aria-current="page"]) { border-bottom-color: Canvas; }
+  .site nav a[aria-current="page"] { border-bottom-color: Highlight; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

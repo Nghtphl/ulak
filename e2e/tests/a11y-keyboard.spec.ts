@@ -177,16 +177,16 @@ test.describe("activation", () => {
 
   test("act home Pay an invoice + bad value", async ({ page }) => {
     await openReady(page, SON_PAGES[0]);
-    const hero = page.locator("main").getByRole("link", { name: "Pay an invoice" });
+    const hero = page.locator("main").getByRole("button", { name: "Pay an invoice" });
     for (const key of ["Space", "Enter"]) {
       await hero.focus();
       await page.keyboard.press(key);
       await page.waitForTimeout(400);
       const input = page.locator("main input").first();
-      log.push({ control: "hero Pay an invoice (link)", key, formOpen: await input.isVisible(), focusAfter: await active(page) });
+      log.push({ control: "hero Pay an invoice (button, UM-5)", key, formOpen: await input.isVisible(), focusAfter: await active(page) });
     }
     const input = page.locator("main input").first();
-    await expect.soft(input, "Enter on hero link opens the pay form").toBeVisible();
+    await expect.soft(input, "Space or Enter on the hero button opens the pay form").toBeVisible();
     await input.fill("INV-7");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(300);

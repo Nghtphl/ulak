@@ -16,7 +16,9 @@ export default defineConfig({
   use: { baseURL, trace: "off", screenshot: "off" },
   snapshotPathTemplate: "{testDir}/__screenshots__/{projectName}/{arg}{ext}",
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, grepInvert: /@live/ },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, grepInvert: /@live|@fork/ },
+    // Needs a build against local anvil forks with an open invoice (tests/fork-focus.spec.ts header).
+    { name: "fork", use: { ...devices["Desktop Chrome"] }, grep: /@fork/ },
     { name: "firefox", use: { ...devices["Desktop Firefox"] }, grep: /@matrix/, grepInvert: /@live/ },
     { name: "webkit", use: { ...devices["Desktop Safari"] }, grep: /@matrix/, grepInvert: /@live/ },
     // Live payments: run alone with --project live --workers 1.

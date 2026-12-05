@@ -94,8 +94,14 @@ still in the C-Chain explorer and the receipt page keeps polling until the butto
 | F-021 | fixed | — | typecheck needs generated route types | `next typegen && tsc --noEmit` | | 3961a4a |
 | UM-1 | fixed | UM-1 e2e (320 px) | grid tracks `max-content 1fr`, unbreakable span | `minmax(0,1fr)`, wrap | | 003d84d |
 | SF-3/4/7/12 | fixed | fake-endpoint smoke run | see inv-scripts.md | | | e62e7ea |
+| F-015 | fixed | `fork-focus.spec.ts` ×2 (`--project fork`: local anvil forks with an Open invoice and a KYC-verified buyer) | "Sign & pay" moves the journey to `signing`, which unmounts the pay panel with the focused button: focus fell to `<body>`, and the button's loading state could never show | A: keep the pay panel mounted while signing. **B: focus the heading of the panel that replaces it (receipt after Sign, pay panel after Try again / start over / a rejected signature), only after a user action** so a resumed `?tx=` does not take focus | reject, 4100 failure → Try again, closed invoice panel | (this pass) |
+| UM-4 | fixed | regressions.spec.ts UM-4 ×4 | (a) `Connect wallet` and `Disconnect` replace each other, so the focused button unmounts; (b) a client navigation to `/#pay` opens the field but focus stays on `<body>` | **(a) ConnectButton focuses its new button after a click in it; (b) the link the user clicked ("Try another invoice", header "Pay an invoice" on another page) leaves a one-shot sessionStorage flag, the landing focuses the field only then** (a typed `/#pay` URL still does not take focus) | typed URL, reload, same-page header link | (this pass) |
+| UM-5 | fixed | regressions.spec.ts UM-5 | the hero disclosure was an `<a href="#pay">` with `aria-expanded` | **`<button type="button">`** | Space, Enter | (this pass) |
+| UM-10 | fixed | regressions.spec.ts UM-10 | forced colors repaint every nav link's transparent underline, so `aria-current` was invisible | **`@media (forced-colors: active)`: Canvas for others, Highlight for the current link** | | (this pass) |
+| UM-11 | fixed | regressions.spec.ts UM-11 | header connect buttons were 38 px | **44 px like every main action** | | (this pass) |
+| Docs | corrected | — | README §4 / `hackathon.json` said "three browsers" (Firefox never launched); "relayer restarts are not hourly" was written from a 01:31 UTC reading taken for 04:31 UTC (TRT/UTC mix-up), the restarts are hourly; fee burn vs treasury clarified (burnt before the reward address was set); `src/` coverage re-measured at 100% | — | — | (this pass) |
 
 Still open (decisions or time): F-004 (contract: nothing in the deployed InvoiceBook can send a queued
 refund; README §8.1 line + user decision), SF-1 (relayer restarts hourly; needs a Fuji RPC that accepts
-200-block `eth_getLogs`, user decision, relayer may not be touched), F-015, F-016, F-018–F-020,
-UM-3…UM-11, L-030/L-040 (skipped tests), P-052 (accepted).
+200-block `eth_getLogs`, user decision, relayer may not be touched), F-016, F-018–F-020 (done since),
+UM-6…UM-9 (UM-3, UM-4, UM-5, UM-10, UM-11 fixed later), L-030/L-040 (skipped tests), P-052 (accepted).

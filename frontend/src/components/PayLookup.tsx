@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { OPEN_PAY_EVENT } from "./site/SiteHeader";
+import { FOCUS_PAY_KEY, OPEN_PAY_EVENT } from "./site/SiteHeader";
 
 /** Accepts `12`, `#12` or a pay link (`…/pay/12`, with or without ?tx=…). */
 export function parseInvoiceInput(v: string): string | null {
@@ -34,9 +34,18 @@ export function PayLookup() {
   }, []);
 
   useEffect(() => {
-    // /#pay from another page: start open, without stealing focus from the page load.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL hash once after mount
-    if (window.location.hash === "#pay") setOpen(true);
+    // /#pay: start open. Focus the field only when a link on another page asked for it (UM-4); a
+    // typed URL or a reload keeps the page's own focus.
+    let asked = false;
+    try {
+      asked = sessionStorage.getItem(FOCUS_PAY_KEY) === "1";
+      sessionStorage.removeItem(FOCUS_PAY_KEY);
+    } catch {}
+    if (window.location.hash === "#pay") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL hash once after mount
+      if (asked) openAndFocus();
+      else setOpen(true);
+    }
     const onHash = () => window.location.hash === "#pay" && openAndFocus();
     window.addEventListener("hashchange", onHash);
     window.addEventListener(OPEN_PAY_EVENT, openAndFocus);
@@ -52,19 +61,10 @@ export function PayLookup() {
         <Link className="btn btn-primary" href="/seller" id="cta-seller">
           Create an invoice
         </Link>
-        <a
-          className="btn btn-secondary"
-          href="#pay"
-          id="cta-pay"
-          aria-controls="pay"
-          aria-expanded={open}
-          onClick={(e) => {
-            e.preventDefault();
-            openAndFocus();
-          }}
-        >
+        {/* A disclosure, so a button (UM-5): Space works and it is announced as one. */}
+        <button type="button" className="btn btn-secondary" id="cta-pay" aria-controls="pay" aria-expanded={open} onClick={openAndFocus}>
           Pay an invoice
-        </a>
+        </button>
       </div>
       <p className="sub" style={{ margin: ".75rem 0 0" }}>
         No AVAX for your buyer · one signature · Ulak pays the buyer’s network fees

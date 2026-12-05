@@ -83,3 +83,74 @@ test("UM-1: /l1/tx/<hash> does not scroll sideways at 320 px (WCAG 1.4.10)", asy
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(0);
 });
+
+// ── Focus and target size (son_rotus UM-4, UM-5, UM-10, UM-11) ──────────────────────────────────
+
+test("UM-4: 'Try another invoice' lands in the invoice field", async ({ page }) => {
+  await page.goto("/pay/abc");
+  await page.getByRole("link", { name: "Try another invoice" }).click();
+  await expect(page).toHaveURL(/\/#pay$/);
+  await expect(page.locator("#inv-input")).toBeFocused();
+});
+
+test("UM-4: the header's 'Pay an invoice' from another page lands in the invoice field", async ({ page }) => {
+  await page.goto("/l1/tx");
+  await page.locator("header").getByRole("link", { name: "Pay an invoice" }).click();
+  await expect(page).toHaveURL(/\/#pay$/);
+  await expect(page.locator("#inv-input")).toBeFocused();
+});
+
+test("UM-4: a typed /#pay URL opens the field without taking focus", async ({ page }) => {
+  await page.goto("/#pay");
+  await expect(page.locator("#inv-input")).toBeVisible();
+  await expect(page.locator("#inv-input")).not.toBeFocused();
+});
+
+test("UM-4: Connect moves focus to Disconnect, Disconnect back to Connect", async ({ page }) => {
+  await installWallet(page, { address: VIEWER, behavior: {} });
+  await page.addInitScript(() => {
+    const eth = (window as unknown as { ethereum: { request: (a: { method: string }) => Promise<unknown> } }).ethereum;
+    const orig = eth.request;
+    eth.request = (a) => (a.method === "eth_accounts" ? Promise.resolve([]) : orig(a));
+  });
+  await page.goto("/seller");
+  await page.getByRole("button", { name: "Connect wallet" }).first().click();
+  await expect(page.getByRole("button", { name: "Disconnect" }).first()).toBeFocused();
+  await page.getByRole("button", { name: "Disconnect" }).first().click();
+  await expect(page.getByRole("button", { name: "Connect wallet" }).first()).toBeFocused();
+});
+
+test("UM-5: the hero 'Pay an invoice' is a button that Space opens", async ({ page }) => {
+  await page.goto("/");
+  const hero = page.locator("main").getByRole("button", { name: "Pay an invoice" });
+  await expect(hero).toHaveAttribute("aria-expanded", "false");
+  await hero.focus();
+  await page.keyboard.press("Space");
+  await expect(hero).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#inv-input")).toBeFocused();
+});
+
+test("UM-10: in forced colors only the current page's nav link is underlined", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/seller");
+  const nav = page.locator("header nav");
+  const color = (name: string) => nav.getByRole("link", { name }).evaluate((el) => getComputedStyle(el).borderBottomColor);
+  const current = await color("Seller");
+  const other = await color("How it works");
+  // The system Canvas color, as the browser resolves it in this mode.
+  const canvas = await page.evaluate(() => {
+    const d = document.body.appendChild(document.createElement("div"));
+    d.style.color = "Canvas";
+    const c = getComputedStyle(d).color;
+    d.remove();
+    return c;
+  });
+  expect(other).not.toBe(current);
+  expect(other).toBe(canvas);
+});
+
+test("UM-11: Connect wallet, the only action on /seller without a wallet, is at least 44 px tall", async ({ page }) => {
+  await page.goto("/seller");
+  const box = await page.getByRole("button", { name: "Connect wallet" }).first().boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+});

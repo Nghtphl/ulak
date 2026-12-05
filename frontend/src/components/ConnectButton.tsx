@@ -22,6 +22,11 @@ export function ConnectButton() {
   const { disconnect } = useDisconnect();
   const [choosing, setChoosing] = useState(false);
   const firstChoice = useRef<HTMLButtonElement>(null);
+  // Connecting swaps "Connect wallet" for "Disconnect" and back, so the focused button unmounts
+  // (UM-4). After the user acted here, focus the button that replaced it.
+  const box = useRef<HTMLDivElement>(null);
+  const acted = useRef(false);
+  const connected = status === "connected" && !!address;
 
   // EIP-6963 wallets are announced with their own id (rdns); the generic connector is "injected".
   const discovered = connectors.filter((c) => c.id !== "injected");
@@ -31,26 +36,36 @@ export function ConnectButton() {
     if (choosing) firstChoice.current?.focus();
   }, [choosing]);
 
-  if (status === "connected" && address)
+  useEffect(() => {
+    if (!acted.current) return;
+    acted.current = false;
+    box.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [connected]);
+
+  if (connected)
     return (
-      <div className="connect" data-state="connected">
+      <div className="connect" data-state="connected" ref={box}>
         <span className="mono" title={address}>
           {short(address)}
         </span>
-        <button type="button" className="btn btn-ghost" onClick={() => disconnect()}>
+        <button type="button" className="btn btn-ghost" onClick={() => {
+            acted.current = true;
+            disconnect();
+          }}>
           Disconnect
         </button>
       </div>
     );
 
   function start() {
+    acted.current = true;
     if (discovered.length > 1) return setChoosing(true);
     const c = discovered[0] ?? generic;
     if (c) connect({ connector: c });
   }
 
   return (
-    <div className="connect" data-state={isPending ? "loading" : "idle"}>
+    <div className="connect" data-state={isPending ? "loading" : "idle"} ref={box}>
       {choosing && discovered.length > 1 ? (
         <div role="group" aria-label="Choose a wallet" className="connect-choice">
           {discovered.map((c, i) => (
@@ -62,6 +77,7 @@ export function ConnectButton() {
               disabled={isPending}
               aria-busy={isPending || undefined}
               onClick={() => {
+                acted.current = true;
                 setChoosing(false);
                 connect({ connector: c });
               }}

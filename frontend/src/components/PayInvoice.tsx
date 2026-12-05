@@ -2,7 +2,7 @@
 import { usdc } from "./format";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useConnection } from "wagmi";
 import { usdcAbi } from "@/abi/external";
 import { FUJI_CHAIN_ID } from "@/config/chains";
@@ -21,6 +21,7 @@ import { decodeRef } from "@/lib/ref";
 import { walletOn } from "@/lib/wallet-client";
 import { useJourney } from "@/hooks/useJourney";
 import { ConnectButton } from "./ConnectButton";
+import { requestPayFocus } from "./site/SiteHeader";
 import { AddressLink } from "./ExplorerLink";
 import { AmountInput } from "./form/AmountInput";
 import { Button } from "./form/Button";
@@ -54,7 +55,7 @@ function NotFound({ text }: { text: string }) {
     <Receipt className="notfound">
       <h1>Invoice not found</h1>
       <p className="sub">{text}</p>
-      <Link className="btn btn-secondary" href="/#pay">
+      <Link className="btn btn-secondary" href="/#pay" onClick={requestPayFocus}>
         Try another invoice
       </Link>
     </Receipt>
@@ -90,6 +91,23 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
     queryFn: () => fujiClient.readContract({ address: FUJI_USDC, abi: usdcAbi, functionName: "balanceOf", args: [address!] }),
     enabled: !!address,
   });
+
+  // Focus follows the panel that replaces the one the user acted in (F-015): "Sign & pay" unmounts
+  // the pay panel (and the focused button) for the receipt, and "Try again" / "start over" bring the
+  // pay panel back. Only after a user action, so a receipt resumed from ?tx= does not take focus.
+  const acted = useRef(false);
+  const journeyTitle = useRef<HTMLHeadingElement>(null);
+  const payTitle = useRef<HTMLHeadingElement>(null);
+  const closedPanel = useRef<HTMLElement>(null);
+  const journeyShown = state.stage !== "idle" && state.stage !== "rejected";
+  useEffect(() => {
+    if (!acted.current) return;
+    (journeyShown ? journeyTitle.current : (closedPanel.current ?? payTitle.current))?.focus();
+  }, [journeyShown]);
+  const restart = () => {
+    acted.current = true;
+    reset();
+  };
 
   // Once the L1 outcome arrives, read the invoice again so the stamp and balance are current.
   const { refetch } = invoice;
@@ -151,6 +169,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
     const value = override ?? (amount.ok ? amount.value : null);
     if (value === null || !connector || !address || !bridge || !inv || !target.ok) return;
     setFailedAt(undefined);
+    acted.current = true;
     dispatch({ type: "SIGN_REQUESTED" });
     let payment;
     try {
@@ -200,7 +219,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
   const remainingAfter = afterEvent < remaining ? afterEvent : remaining;
   const ref = decodeRef(inv.ref);
   const closed = !isPayable(inv);
-  const showJourney = state.stage !== "idle" && state.stage !== "rejected";
+  const showJourney = journeyShown;
 
   return (
     <>
@@ -241,7 +260,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
       )}
 
       {closed && !tracking && (
-        <section className="panel pay-panel" aria-label="Invoice closed">
+        <section ref={closedPanel} tabIndex={-1} className="panel pay-panel" aria-label="Invoice closed">
           {inv.status === 3 ? (
             <p>
               <strong>This invoice is paid.</strong> Nothing more is due. Keep this link as your receipt.
@@ -256,7 +275,9 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
 
       {!closed && !tracking && (
         <section className="panel pay-panel" aria-labelledby="pay-title">
-          <h2 id="pay-title">Pay with USDC</h2>
+          <h2 id="pay-title" ref={payTitle} tabIndex={-1}>
+            Pay with USDC
+          </h2>
           <div className="wallet-row">
             <ConnectButton />
             {address && <KycBadge verified={buyerKyc.data} />}
@@ -314,7 +335,9 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
 
       {showJourney && (
         <Receipt as="section" className="receipt-out" aria-labelledby="journey-title" aria-live="polite">
-          <h2 id="journey-title">Payment receipt</h2>
+          <h2 id="journey-title" ref={journeyTitle} tabIndex={-1}>
+            Payment receipt
+          </h2>
           <p className="sub" style={{ margin: ".2rem 0 0" }}>
             Each stop links to its transaction.
           </p>
@@ -332,7 +355,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
                 void signAndPay(remainingAfter);
               }}
               onPayDifferent={() => {
-                reset();
+                restart();
                 setAmountText(usdc(remainingAfter));
               }}
             />
@@ -341,7 +364,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
               hide the pay panel for good. Not offered while a real payment is still bridging. */}
           {(state.stage === "timeout" ? state.timedOutIn === "submitted" : o && o.kind !== "applied") && (
             <p className="actions">
-              <button type="button" className="btn btn-ghost" onClick={reset}>
+              <button type="button" className="btn btn-ghost" onClick={restart}>
                 {state.stage === "timeout" ? "This is not my payment: start over" : "Close this receipt and pay again"}
               </button>
             </p>
@@ -354,9 +377,7 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
           {state.stage === "failed" && (
             <FailedOutcome
               error={state.error}
-              onRetry={() => {
-                reset();
-              }}
+              onRetry={restart}
             />
           )}
         </Receipt>

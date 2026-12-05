@@ -7,6 +7,20 @@ import { useIsOperator } from "./useIsOperator";
 /** Event the landing's PayLookup listens to (same-page "Pay an invoice" does not fire hashchange). */
 export const OPEN_PAY_EVENT = "ulak:open-pay";
 
+/**
+ * A link to /#pay that the user clicked (not a typed URL or a reload): the landing then puts focus
+ * in the invoice field (UM-4). Client navigation fires no hashchange, so the intent rides along in
+ * sessionStorage for the landing's first effect.
+ */
+export const FOCUS_PAY_KEY = "ulak:focus-pay";
+export function requestPayFocus() {
+  try {
+    sessionStorage.setItem(FOCUS_PAY_KEY, "1");
+  } catch {
+    // storage blocked: the field still opens, without focus
+  }
+}
+
 export function SiteHeader() {
   const path = usePathname();
   const { isOperator } = useIsOperator();
@@ -26,7 +40,7 @@ export function SiteHeader() {
             href="/#pay"
             aria-current={path.startsWith("/pay") ? "page" : undefined}
             onClick={(e) => {
-              if (path !== "/") return;
+              if (path !== "/") return requestPayFocus();
               e.preventDefault();
               window.dispatchEvent(new Event(OPEN_PAY_EVENT));
             }}
