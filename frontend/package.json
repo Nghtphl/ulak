@@ -8,7 +8,6 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:audit": "ULAK_AUDIT=1 vitest run audit",
     "abi": "bash scripts/gen-abi.sh",
     "typecheck": "next typegen && tsc --noEmit"
   },

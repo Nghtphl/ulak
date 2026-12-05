@@ -6,6 +6,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { fuji, ulakL1 } from "@/config/chains";
 import { FUJI_USDC, contracts, payTarget } from "@/config/contracts";
 import { publicEnv } from "@/config/env";
+import { PAY_HTTP_OPTIONS } from "./rpc-options";
 import { createPlatformSender } from "./send";
 import type { PayDeps } from "./pay";
 
@@ -25,9 +26,9 @@ export function platform(): PlatformStatus {
 
   const account = privateKeyToAccount(key as Hex);
   const fujiUrl = process.env.FUJI_RPC_URL || publicEnv.fujiRpcUrl;
-  const fujiPublic = createPublicClient({ chain: fuji, transport: http(fujiUrl) });
-  const wallet = createWalletClient({ account, chain: fuji, transport: http(fujiUrl) });
-  const l1 = createPublicClient({ chain: ulakL1, transport: http(l1Url) });
+  const fujiPublic = createPublicClient({ chain: fuji, transport: http(fujiUrl, PAY_HTTP_OPTIONS) });
+  const wallet = createWalletClient({ account, chain: fuji, transport: http(fujiUrl, PAY_HTTP_OPTIONS) });
+  const l1 = createPublicClient({ chain: ulakL1, transport: http(l1Url, PAY_HTTP_OPTIONS) });
 
   cached = {
     ok: true,

@@ -18,13 +18,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32005, message: "Too many requests. Wait a minute and try again." } }, { status: 429 });
 
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large." } }, { status: 413 });
+  if (Buffer.byteLength(text) > MAX_BODY_BYTES) return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large." } }, { status: 413 });
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
     return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error." } }, { status: 400 });
   }
+  // A batch costs one request per item: the node is what is being protected, not this server.
+  if (Array.isArray(body) && body.length > 1 && !limiter.take(clientIp(request.headers), Date.now(), Math.min(body.length, 50) - 1))
+    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32005, message: "Too many requests. Wait a minute and try again." } }, { status: 429 });
   const out = await handleL1Read(body, reader);
   if (!out) return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "A batch holds 1 to 50 requests." } }, { status: 400 });
   return NextResponse.json(out, { headers: noStore });

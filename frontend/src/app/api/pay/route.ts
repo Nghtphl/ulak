@@ -6,6 +6,7 @@ import { clientIp, createRateLimiter } from "@/server/rate-limit";
 import { handlePay } from "@/server/pay";
 import { platform } from "@/server/platform";
 
+const MAX_BODY_BYTES = 16 * 1024;
 const limiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
 
 export async function POST(request: Request) {
@@ -15,9 +16,13 @@ export async function POST(request: Request) {
   const p = platform();
   if (!p.ok) return NextResponse.json({ error: p.reason, code: "not_configured" }, { status: 503 });
 
+  // A payment request is under 5 KB (the signature is at most 2 KiB); refuse the rest unparsed.
+  const text = await request.text();
+  if (Buffer.byteLength(text) > MAX_BODY_BYTES)
+    return NextResponse.json({ error: "The request is too large.", code: "too_large" }, { status: 413 });
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(text);
   } catch {
     return NextResponse.json({ error: "The body must be JSON.", code: "invalid_request" }, { status: 400 });
   }

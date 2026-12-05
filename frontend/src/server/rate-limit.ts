@@ -4,15 +4,24 @@ export function createRateLimiter(opts: { limit: number; windowMs: number; maxKe
   const hits = new Map<string, { start: number; count: number }>();
   const maxKeys = opts.maxKeys ?? 10_000;
   return {
-    /** true if the request is allowed. */
-    take(key: string, now = Date.now()): boolean {
+    /** true if the request is allowed; `cost` > 1 for a request that stands for several (a batch). */
+    take(key: string, now = Date.now(), cost = 1): boolean {
       const w = hits.get(key);
       if (!w || now - w.start >= opts.windowMs) {
-        if (hits.size >= maxKeys) hits.clear();
-        hits.set(key, { start: now, count: 1 });
-        return true;
+        if (hits.size >= maxKeys) {
+          // Drop expired windows first, then the oldest keys; never everyone at once (that would
+          // reset a blocked caller's window).
+          for (const [k, v] of hits) if (now - v.start >= opts.windowMs) hits.delete(k);
+          // Keep callers that are over the limit: they are the ones the table is for.
+          for (const [k, v] of hits) {
+            if (hits.size < maxKeys) break;
+            if (v.count <= opts.limit) hits.delete(k);
+          }
+        }
+        hits.set(key, { start: now, count: cost });
+        return cost <= opts.limit;
       }
-      w.count++;
+      w.count += cost;
       return w.count <= opts.limit;
     },
   };

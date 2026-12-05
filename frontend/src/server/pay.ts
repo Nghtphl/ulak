@@ -130,14 +130,14 @@ export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
     if (!buyerOk) return refuse(409, "buyer_not_verified", "The paying address is not KYC-verified on Ulak.");
     if (!sellerOk) return refuse(409, "seller_not_verified", "The seller is not KYC-verified on Ulak.");
   } catch (err) {
-    return refuse(503, "l1_unavailable", `Could not read the invoice on the Ulak L1: ${readableError(err)}`);
+    return refuse(503, "l1_unavailable", "Could not read the invoice on the Ulak L1 right now. Try again in a moment.");
   }
 
   try {
     const used = await d.fuji.readContract({ address: c.usdc, abi: usdcAbi, functionName: "authorizationState", args: [p.from, p.nonce] });
     if (used) return refuse(409, "authorization_used", "This signature was already used.");
   } catch (err) {
-    return refuse(503, "fuji_unavailable", `Could not reach Fuji: ${readableError(err)}`);
+    return refuse(503, "fuji_unavailable", "Could not reach Avalanche Fuji right now. Try again in a moment.");
   }
 
   let request: unknown;
@@ -150,7 +150,7 @@ export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
         : await d.fuji.simulateContract({ account: d.account, address, abi: payRouterAbi, functionName: "pay", args });
     request = sim.request;
   } catch (err) {
-    return refuse(422, revertReason(err) ? "would_revert" : "simulation_failed", readableError(err));
+    return refuse(422, revertReason(err) ? "would_revert" : "simulation_failed", revertReason(err) ? readableError(err) : "The payment could not be simulated. Try again in a moment.");
   }
 
   try {
@@ -168,6 +168,6 @@ export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
     release?.();
     if (err instanceof BaseError && err.walk((e) => e instanceof InsufficientFundsError))
       return fail(503, "platform_unfunded", "Ulak's payment sender is out of gas funds on Fuji. Your signature was not used and nothing was charged. Try again later.");
-    return fail(502, "send_failed", `The payment could not be sent: ${readableError(err)} Your signature was not used; you can retry.`);
+    return fail(502, "send_failed", "The payment could not be sent. Your signature was not used; you can retry.");
   }
 }
