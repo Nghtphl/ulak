@@ -29,6 +29,19 @@ export function parseUsdc(input: string, opts: { min?: bigint; max?: bigint } = 
   return { ok: true, value };
 }
 
+/**
+ * A partial payment that leaves less than the minimum payment due could never be completed (and a
+ * Partial invoice cannot be cancelled), so it is refused (son_rotus F-007). Same rule, same words,
+ * in /api/pay and in the pay form. `open` is what is still due before this payment.
+ */
+export function unpayableRest(value: bigint, open: bigint): string | null {
+  const rest = open - value;
+  if (rest <= 0n || rest >= MIN_PAYMENT_USDC6) return null;
+  const advice =
+    open >= 2n * MIN_PAYMENT_USDC6 ? `Pay ${formatUsdc(open)} USDC, or at most ${formatUsdc(open - MIN_PAYMENT_USDC6)} USDC.` : `Pay the full ${formatUsdc(open)} USDC.`;
+  return `This would leave ${formatUsdc(rest)} USDC due, less than the ${formatUsdc(MIN_PAYMENT_USDC6)} USDC minimum payment, so the invoice could never be completed. ${advice}`;
+}
+
 /** 12500000n -> "12.5"; 10000n -> "0.01"; always "." as separator, no grouping. */
 export function formatUsdc(value: bigint): string {
   const neg = value < 0n;

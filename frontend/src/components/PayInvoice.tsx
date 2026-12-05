@@ -7,7 +7,7 @@ import { useConnection } from "wagmi";
 import { usdcAbi } from "@/abi/external";
 import { FUJI_CHAIN_ID } from "@/config/chains";
 import { FUJI_USDC, MAX_PAYMENT_USDC6, contracts, payTarget } from "@/config/contracts";
-import { parseUsdc } from "@/lib/amount";
+import { parseUsdc, unpayableRest } from "@/lib/amount";
 import { getBridge } from "@/lib/bridge";
 import { fujiClient, l1Client } from "@/lib/clients";
 import { getInvoice, isVerified } from "@/lib/data";
@@ -93,7 +93,12 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
   const text = amountText ?? (inv ? usdc(remaining) : "");
   // Same cap as /api/pay: the open balance, and at most MAX_PAYMENT_USDC6 per payment.
   const cap = remaining > 0n && remaining < MAX_PAYMENT_USDC6 ? remaining : MAX_PAYMENT_USDC6;
-  const amount = useMemo(() => parseUsdc(text, { max: cap }), [text, cap]);
+  const amount = useMemo(() => {
+    const r = parseUsdc(text, { max: cap });
+    // Partial payments must not leave an unpayable remainder (F-007); the API refuses it too.
+    const rest = r.ok ? unpayableRest(r.value, remaining) : null;
+    return rest ? ({ ok: false, error: rest } as const) : r;
+  }, [text, cap, remaining]);
 
   // The page keeps its heading while the invoice loads or cannot be read.
   if (invoice.isPending)

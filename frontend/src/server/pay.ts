@@ -9,7 +9,7 @@ import { payRouterAbi } from "@/abi/payRouter";
 import { ulakGatewayAbi } from "@/abi/ulakGateway";
 import { usdcAbi } from "@/abi/external";
 import { MAX_PAYMENT_USDC6, MIN_PAYMENT_USDC6 } from "@/config/contracts";
-import { formatUsdc } from "@/lib/amount";
+import { formatUsdc, unpayableRest } from "@/lib/amount";
 import { getInvoice, isVerified } from "@/lib/data";
 import { readableError, revertReason } from "@/lib/errors";
 import { isPayable, remainingUsdc6 } from "@/lib/invoice";
@@ -123,9 +123,8 @@ export async function handlePay(raw: unknown, d: PayDeps): Promise<PayResult> {
     if (p.value > open)
       return fail(409, "payment_in_flight", `Another payment of ${formatUsdc(inFlight)} USDC to this invoice is still on its way, so only ${formatUsdc(open)} USDC is open. Wait a few seconds and reload the invoice.`);
     // A remainder below the minimum payment could never be paid, and a Partial invoice cannot be cancelled (F-007).
-    const rest = open - p.value;
-    if (rest > 0n && rest < MIN_PAYMENT_USDC6)
-      return fail(409, "leaves_unpayable_rest", `This would leave ${formatUsdc(rest)} USDC due, less than the ${formatUsdc(MIN_PAYMENT_USDC6)} USDC minimum payment, so the invoice could never be completed. ${open >= 2n * MIN_PAYMENT_USDC6 ? `Pay ${formatUsdc(open)} USDC, or at most ${formatUsdc(open - MIN_PAYMENT_USDC6)} USDC.` : `Pay the full ${formatUsdc(open)} USDC.`}`);
+    const restError = unpayableRest(p.value, open);
+    if (restError) return fail(409, "leaves_unpayable_rest", restError);
     release = inflight.reserve(p.invoiceId, inv.paidUsdc6, p.value, authKey);
     const [buyerOk, sellerOk] = await Promise.all([isVerified(d.l1, c.kycGate, p.from), isVerified(d.l1, c.kycGate, p.seller)]);
     if (!buyerOk) return refuse(409, "buyer_not_verified", "The paying address is not KYC-verified on Ulak.");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatUsdc, parseUsdc } from "./amount";
+import { formatUsdc, parseUsdc, unpayableRest } from "./amount";
 
 const ok = (s: string) => {
   const r = parseUsdc(s);
@@ -63,5 +63,16 @@ describe("formatUsdc", () => {
   });
   it("round-trips", () => {
     for (const v of [10_000n, 123_456_789n, 10_000_000_000n]) expect(ok(formatUsdc(v))).toBe(v);
+  });
+});
+
+describe("unpayableRest (F-007)", () => {
+  it("allows paying everything, or leaving at least the minimum", () => {
+    expect(unpayableRest(10_000_000n, 10_000_000n)).toBeNull();
+    expect(unpayableRest(9_990_000n, 10_000_000n)).toBeNull();
+  });
+  it("refuses a rest below the minimum and says what works", () => {
+    expect(unpayableRest(9_995_000n, 10_000_000n)).toMatch(/leave 0\.005 USDC due.*at most 9\.99 USDC/);
+    expect(unpayableRest(10_000n, 15_000n)).toMatch(/Pay the full 0\.015 USDC/);
   });
 });
