@@ -65,8 +65,23 @@ a Mac on battery awake).
 answered a 200-block and a 2,000-block `eth_getLogs` on the TeleporterMessenger (the 2,000-block range
 returned the two QA payments' messages), and `wss://avalanche-fuji-c-chain-rpc.publicnode.com` accepted
 `eth_subscribe newHeads`. The others tried did not qualify: dRPC (free plan caps ranges at 100 blocks),
-Blast API (shut down), Ankr and BlockPI (API key required), Omniatech (HTTP 521). The live relayer still
-uses `api.avax-test.network`; switching is the operator's decision.
+Blast API (shut down), Ankr and BlockPI (API key required), Omniatech (HTTP 521). 
+**Switched on 2026-12-05 08:44 UTC** (operator decision). `config.json` `source-blockchains[0]` now uses
+`https://avalanche-fuji-c-chain-rpc.publicnode.com` and `wss://avalanche-fuji-c-chain-rpc.publicnode.com`;
+nothing else changed. `watchdog.sh` and `deliver.sh` read Fuji from `FUJI_RPC_URL` in `.env`
+(`api.avax-test.network`), so the recovery path does not depend on publicnode. Verification: a live
+0.01 USDC payment (invoice 5; Fuji `0x50cf06999c651ab9d2b98dfa221df0cb765267980092da49280b1528f2f671c3` →
+L1 `0xa1c4c7eab9897007e11c3e98b502745378f609d6a9fb563addb613fd033207b4`) was delivered by the relayer
+itself 3 s later by block times, with no watchdog entry, and the relayer has not restarted since.
+
+The config file is bind-mounted read-only as a single file, so edit it **in place** (a `jq … > tmp && mv`
+gives it a new inode that the running container never sees). Rollback to the previous endpoints:
+
+```bash
+cd ~/Projects/ulak/relayer
+cat config.json.bak-sf1 > config.json     # in place, keeps the inode
+docker restart ulak-icm-relayer
+```
 
 **Recovery** (tested live on 2026-12-04, see below):
 
