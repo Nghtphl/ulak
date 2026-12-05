@@ -10,6 +10,7 @@ import { FUJI_USDC, MAX_PAYMENT_USDC6, contracts, payTarget } from "@/config/con
 import { parseUsdc, unpayableRest } from "@/lib/amount";
 import { getBridge } from "@/lib/bridge";
 import { fujiClient, l1Client } from "@/lib/clients";
+import { deliveryText, readDeliverySeconds } from "@/lib/delivery-time";
 import { getInvoice, isVerified } from "@/lib/data";
 import { readUsdcDomain } from "@/lib/domain";
 import { isUserRejection, rawError } from "@/lib/errors";
@@ -73,6 +74,13 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
   // Failures after submission (C-Chain revert, no message) are placed from the tx hash instead.
   const [failedAt, setFailedAt] = useState<Stage | undefined>(undefined);
 
+  const delivery = useQuery({
+    queryKey: ["delivery", state.txHash, state.outcome?.l1TxHash],
+    queryFn: () => readDeliverySeconds(fujiClient, l1, state.txHash!, state.outcome!.l1TxHash),
+    enabled: state.stage === "recorded" && !!state.txHash && !!state.outcome?.l1TxHash,
+    staleTime: Infinity,
+    retry: 1,
+  });
   const invoice = useQuery({ queryKey: ["invoice", idText], queryFn: () => getInvoice(l1, book, id), refetchInterval: state.stage === "recorded" ? false : 15_000 });
   const inv = invoice.data;
   const sellerKyc = useQuery({ queryKey: ["kyc", inv?.seller], queryFn: () => isVerified(l1, kycGate, inv!.seller), enabled: !!inv && inv.status !== 0 });
@@ -336,6 +344,11 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
               <button type="button" className="btn btn-ghost" onClick={reset}>
                 {state.stage === "timeout" ? "This is not my payment: start over" : "Close this receipt and pay again"}
               </button>
+            </p>
+          )}
+          {delivery.data != null && (
+            <p className="sub" data-state="delivery">
+              Delivered in {deliveryText(delivery.data)}, from the Fuji block to the Ulak L1 block (their own block times).
             </p>
           )}
           {state.stage === "failed" && (

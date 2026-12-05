@@ -17,7 +17,7 @@ export const PAGES: { name: string; path: string; ready: RegExp }[] = [
   { name: "pay-1-paid", path: "/pay/1", ready: /Paid/ },
   { name: "pay-4-unknown", path: "/pay/4", ready: /not found|no invoice|unknown|does not exist/i },
   { name: "pay-abc", path: "/pay/abc", ready: /invoice/i },
-  { name: "not-found", path: "/nope", ready: /not found|404/i },
+  { name: "not-found", path: "/nope", ready: /does not exist/i },
 ];
 
 const outDir = process.env.SCAN_OUT ?? path.join(import.meta.dirname, "..", "scan-out");

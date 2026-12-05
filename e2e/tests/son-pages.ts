@@ -11,10 +11,15 @@ const NOT_VALID = /This is not a valid invoice number/;
 const NO_INVOICE = /There is no invoice with this number/;
 
 /** Every page in its main real-data state. `ready` matches the final state only (not the spinner). */
-export const SON_PAGES: { name: string; path: string; ready: RegExp }[] = [
+// The test wallet answers eth_accounts, like an extension that already authorised the site, so wagmi
+// reconnects on /seller and /ops: their main state is "connected, no role". The "-nowallet" rows
+// are a visitor without any extension.
+export const SON_PAGES: { name: string; path: string; ready: RegExp; wallet?: boolean }[] = [
   { name: "home", path: "/", ready: /Read live on Ulak L1, block #\d+/ },
-  { name: "seller", path: "/seller", ready: /Connect your wallet \(top right\)/ },
-  { name: "ops", path: "/ops", ready: /This page is for Ulak operators/ },
+  { name: "seller", path: "/seller", ready: /Not allowlisted/ },
+  { name: "seller-nowallet", path: "/seller", ready: /Connect your wallet \(top right\)/, wallet: false },
+  { name: "ops", path: "/ops", ready: /not an InvoiceBook operator/ },
+  { name: "ops-nowallet", path: "/ops", ready: /Connect an operator wallet/, wallet: false },
   { name: "l1tx-lookup", path: "/l1/tx", ready: /Ulak L1 transactions/ },
   { name: "l1tx-demo", path: `/l1/tx/${DEMO_L1_TX}`, ready: /Events \(\d+\)/ },
   { name: "pay-1", path: "/pay/1", ready: /This invoice is paid/ },
@@ -30,8 +35,9 @@ export const SON_PAGES: { name: string; path: string; ready: RegExp }[] = [
 ];
 
 export const OUT = path.join(import.meta.dirname, "..", "scan-out");
+/** Output subfolder per build under test: SON_BUILD=3500 writes scan-out/<sub>-3500. */
 export function outDir(sub: string) {
-  const d = path.join(OUT, sub);
+  const d = path.join(OUT, `${sub}-${process.env.SON_BUILD ?? "3100"}`);
   fs.mkdirSync(d, { recursive: true });
   return d;
 }
@@ -48,8 +54,8 @@ export function watch(page: Page) {
   return { errors, api429 };
 }
 
-export async function openReady(page: Page, p: { path: string; ready: RegExp }, opts: { wallet?: boolean } = {}) {
-  if (opts.wallet !== false) await installWallet(page, { address: VIEWER });
+export async function openReady(page: Page, p: { path: string; ready: RegExp; wallet?: boolean }) {
+  if (p.wallet !== false) await installWallet(page, { address: VIEWER });
   await page.goto(p.path);
   await expect(page.locator("body")).toContainText(p.ready, { timeout: 45_000 });
   await page.waitForLoadState("networkidle").catch(() => {});
@@ -119,35 +125,30 @@ export async function clipReport(page: Page) {
   });
 }
 
-/** Overlapping text: pairs of visible leaf text boxes whose rects intersect by more than 4 px. */
+/** Overlapping text: per-line boxes of visible text nodes (different elements) that intersect > 4 px. */
 export async function overlapReport(page: Page) {
   return page.evaluate(() => {
-    const leaves: { el: HTMLElement; r: DOMRect }[] = [];
+    const boxes: { el: HTMLElement; r: DOMRect }[] = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const seen = new Set<HTMLElement>();
     while (walker.nextNode()) {
       const t = walker.currentNode as Text;
       if (!t.textContent?.trim()) continue;
       const el = t.parentElement!;
-      if (seen.has(el)) continue;
-      seen.add(el);
-      const range = document.createRange();
-      range.selectNodeContents(t);
-      const r = range.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
       const s = getComputedStyle(el);
       if (s.visibility === "hidden" || Number(s.opacity) === 0) continue;
-      leaves.push({ el, r });
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      for (const r of range.getClientRects()) if (r.width >= 2 && r.height >= 2) boxes.push({ el, r });
     }
-    const out: string[] = [];
-    for (let i = 0; i < leaves.length; i++)
-      for (let j = i + 1; j < leaves.length; j++) {
-        const a = leaves[i], b = leaves[j];
-        if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+    const out = new Set<string>();
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i], b = boxes[j];
+        if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
         const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
         const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-        if (ox > 4 && oy > 4) out.push(`"${a.el.innerText.trim().slice(0, 30)}" × "${b.el.innerText.trim().slice(0, 30)}"`);
+        if (ox > 4 && oy > 4) out.add(`"${a.el.innerText.trim().slice(0, 30)}" × "${b.el.innerText.trim().slice(0, 30)}"`);
       }
-    return out.slice(0, 10);
+    return [...out].slice(0, 10);
   });
 }

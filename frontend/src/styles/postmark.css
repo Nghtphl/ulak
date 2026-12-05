@@ -26,6 +26,9 @@
   .wrap-narrow { max-width: 640px; margin: 0 auto; padding: 1.75rem 1rem 0; }
 
   /* ---- buttons ---- */
+  .skip-link { position: absolute; left: .5rem; top: -4rem; z-index: 10; background: var(--paper); color: var(--primary); padding: .6rem 1rem; border: 2px solid var(--primary); border-radius: var(--radius); font-weight: 700; }
+  .skip-link:focus { top: .5rem; }
+  body > main:focus { outline: none; }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .6rem 1.1rem; border-radius: var(--radius); border: 1px solid transparent; font-weight: 600; text-decoration: none; transition: background-color .15s ease, transform .15s ease; }
   .btn:active:not(:disabled) { transform: translateY(1px); }
   .btn-primary { background: var(--primary); color: var(--on-primary); }
@@ -345,4 +348,15 @@
   .verify pre { white-space: pre-wrap; word-break: break-all; font-size: .8rem; padding: .6rem; background: var(--code-bg); border-radius: var(--radius); margin: .5rem 0; }
   .ok-text { color: var(--success); font-weight: 700; }
   .bad-text { color: var(--error); font-weight: 700; }
+}
+
+/* Printed pages (a receipt to keep or file): the invoice, the payment receipt and the transaction
+   facts on white paper, without navigation, buttons, forms or the paper texture. */
+@media print {
+  body { background: #fff !important; color: #000; min-height: 0; display: block; font-size: 11pt; }
+  .skip-link, header.site, footer.site-foot, .connect, .btn, .pay-panel, .strip, form, details summary, [data-no-print] { display: none !important; }
+  .receipt, .receipt-wrap { box-shadow: none !important; filter: none !important; border: 1px solid #000 !important; break-inside: avoid; }
+  a { color: #000; text-decoration: none; }
+  a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 8.5pt; word-break: break-all; }
+  .wrap, .wrap-narrow { max-width: none; padding: 0; }
 }
