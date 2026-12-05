@@ -39,17 +39,17 @@
 | | |
 |---|---|
 | **Event** | DeFi Hackathon · 4Vision × Team1 Türkiye · 2–5 Dec 2026 · Arkhaus İstanbul |
-| **Challenge / track** | TODO: Trading & Liquidity / Lending & Yield / Payments & Stablecoins / DeFi Infrastructure & Risk / Real-World Assets / Tokenization |
-| **Short description** | TODO: 2 to 3 sentences. The problem, what you built, why it matters. |
+| **Challenge / track** | Payments & Stablecoins (also DeFi Infrastructure & Risk, as in `hackathon.json`) |
+| **Short description** | USDC invoices for exporters: the buyer abroad pays with one signature and no AVAX. Ulak locks the USDC on Avalanche C-Chain and delivers the same amount, minted against it, to the seller on its own Avalanche L1 over ICM, where only approved businesses can transact. Every unit of the L1's gas token is backed by USDC locked on C-Chain, and the app shows that proof. |
 | **Repository** | https://github.com/Nghtphl/ulak |
 | **Live demo** | [ulak-rho.vercel.app](https://ulak-rho.vercel.app): the frontend on Vercel, reading and writing the live contracts on Fuji and the Ulak L1 |
 | **Demo video** | TODO: 2.5 minutes at most (YouTube, Loom, Drive with public access) |
 | **Pitch deck** | TODO: link with public access, or "N/A" (optional) |
-| **Network** | TODO: Avalanche Fuji (43113) / Avalanche C-Chain (43114) / own Avalanche L1 (name, chain ID) |
-| **L1 bonus claimed** | TODO: Yes / No. If yes, fill in section 3.3 |
-| **Tech stack** | TODO: one line, e.g. Solidity, Foundry, Next.js, viem, Chainlink |
-| **Team** | TODO: names, linked to the [Team](#14-team) section |
-| **Status** | TODO: Working end to end / Partially working / Prototype with mocked parts |
+| **Network** | Own Avalanche L1: Ulak (chain ID 362699); payments start on Avalanche Fuji (43113) |
+| **L1 bonus claimed** | Yes, see section 3.3 |
+| **Tech stack** | Solidity 0.8.25 + Foundry + OpenZeppelin; Avalanche ICM (Teleporter, icm-relayer); Next.js 16, React 19, wagmi 3, viem 2; Playwright |
+| **Team** | Yakup Bozkurt (solo), see [Team](#14-team) |
+| **Status** | Working end to end on Fuji and the Ulak L1 (payments in, payout on the L1). Mocked: KYC provider. Not available: refunds and cash-out back to C-Chain (§13) |
 
 ## 2. Event partner technologies
 
@@ -122,8 +122,14 @@ One real payment, end to end, on 2026-12-04 (UTC). Invoice 1 for 1.00 USDC, paid
 | Recovery test B, relayer stopped on purpose: seller creates invoice 3 for 0.01 USDC | Ulak L1 | [`0x856c2b56…`](https://ulak-rho.vercel.app/l1/tx/0x856c2b56b66a04f12662ae555441fb21564ef55dcc5a8cca47b803f57d560a7f) |
 | Recovery test B: buyer pays 0.01 USDC while the relayer is stopped | Fuji | [`0xbcee93a1…`](https://testnet.snowtrace.io/tx/0xbcee93a18fd4b9d9d965c0c6f217cd46ea539c313a01fa8039885770083fc35b) |
 | Recovery test B: `relayer/watchdog.sh` restarts the relayer, sees the payment undelivered after 846 s and delivers it (via `deliver.sh`); invoice 3 **Paid**. Its first runs found two watchdog bugs, fixed before this delivery (relayer/README.md) | Ulak L1 | [`0x72e4911b…`](https://ulak-rho.vercel.app/l1/tx/0x72e4911b62df658394cb8713050df8f902004bf5a40a4eec74261f6cbded90e2) |
+| QA run: a test seller creates invoice 4 for 0.10 USDC through `/seller` | Ulak L1 | [`0x168e80c2…`](https://ulak-rho.vercel.app/l1/tx/0x168e80c2a62e752522ab20d398d7e932871e4a636ad3b2cd79797533d4f00010) |
+| QA run: test buyer signs 0.04 USDC once in `/pay/4`; the platform submits it | Fuji | [`0x56912752…`](https://testnet.snowtrace.io/tx/0x56912752a972fd9ae84b18563716d318ece64e88c3305eb0ee105dc3f3b64832) |
+| QA run: relayer delivers it: invoice 4 **Partial** | Ulak L1 | [`0xd0e222d5…`](https://ulak-rho.vercel.app/l1/tx/0xd0e222d583dc77d085b169b6dacd072dd4d45daae8c7d00009abe34060311d0f) |
+| QA run: buyer pays the remaining 0.06 USDC ("Pay the remaining 0.06 USDC") | Fuji | [`0x01d58ca3…`](https://testnet.snowtrace.io/tx/0x01d58ca3b007b9d20aba5ba751c0596b8cb27e549ba91eec69e14b23b0ca71ad) |
+| QA run: relayer delivers it: invoice 4 **Paid** | Ulak L1 | [`0xaefec240…`](https://ulak-rho.vercel.app/l1/tx/0xaefec240a73ac8446b6dc879426d0299a470d06927eba9d95e5115d30de74a52) |
+| QA run: the test seller withdraws 0.10 on the L1 | Ulak L1 | [`0x146affe7…`](https://ulak-rho.vercel.app/l1/tx/0x146affe7685b97c2099bb0686237118957ad7c5706b6a9cef8a03c4c3354f517) |
 
-After the demo (invoice 1): `UlakGateway.totalPaidUsdc6` = `UlakMinter.totalMintedUsdc6` = 1,000,000. After the two recovery tests (invoices 2 and 3, 0.01 USDC each), read from the chains on 2026-12-05 with `deploy.sh ow-status` and `ow-collateral` (dry run): paid = minted = **1,020,000 usdc6**; UlakGateway holds **6,019,947 usdc6** (`totalLockedUsdc6` = collateral 4,999,947 + paid 1,020,000, equal to its USDC balance); the spendable L1 supply is 6,019,946,704,999,946,705 wei (genesis alloc + 1.02 native minted − `0x…dEaD` − 53,295,000,053,295 wei of burnt fees), so locked × 1e12 ≥ supply and `ow-collateral` reports nothing to lock. The L1 transaction links above open the app's own `/l1/tx` page (§3.3).
+After the demo (invoice 1): `UlakGateway.totalPaidUsdc6` = `UlakMinter.totalMintedUsdc6` = 1,000,000. After the two recovery tests (invoices 2 and 3, 0.01 USDC each) both were 1,020,000. On 2026-12-05 the final QA pass (docs/audit/) ran one more real payment through the product (invoice 4, 0.10 USDC, paid 0.04 + 0.06 and withdrawn by its test seller; the rows below). Read from the chains on 2026-12-05 00:38 UTC with `e2e/scripts/invariants.mjs` (read-only; same formulas as `deploy.sh ow-status` and `ow-collateral`): paid = minted = **1,120,000 usdc6**; UlakGateway holds **6,119,947 usdc6** (`totalLockedUsdc6` = collateral 4,999,947 + paid 1,120,000, equal to its USDC balance); the spendable L1 supply is 6,119,946,704,999,946,705 wei (genesis alloc + 1.12 native minted − `0x…dEaD` − 53,295,000,053,295 wei of burnt fees), so locked × 1e12 ≥ supply. The L1 transaction links above open the app's own `/l1/tx` page (§3.3).
 
 ### 3.3 Own Avalanche L1
 
@@ -147,7 +153,7 @@ starter kits are fine; list them. AI use is unlimited; say how you used it.
 
 - **First commit of the project:** 2026-12-04 01:41:56 +03:00 (`da0d316`), after kickoff. The three earlier commits are the template's own.
 - **Open-source libraries / starter kits:** [Foundry](https://github.com/foundry-rs/foundry) (`forge init`), [forge-std](https://github.com/foundry-rs/forge-std) v1.17.0, [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts) v5.7.0 (Ownable2Step, ReentrancyGuard, SafeERC20, SafeCast). [ava-labs/icm-contracts](https://github.com/ava-labs/icm-contracts) `v1.0.9` (`dac6598`, its latest release; the repo is now archived) as a submodule: ICTT interfaces for our contracts, and the unmodified `ERC20TokenHome`, `NativeTokenRemote` and `TeleporterRegistry` we deploy. It is under the Ava Labs Ecosystem License (`contracts/lib/icm-contracts/LICENSE`); the rest of this repo is MIT.
-- **How you used AI:** Claude Code (Opus and Sonnet) with the Avalanche MCP server: smart contracts, Foundry tests, deploy and ICTT scripts, relayer setup, frontend, documentation. A second Claude Code session in read-only mode did independent security reviews of the contracts. Claude (chat) helped with research (Avalanche docs, Builder Console and avalanchego source), architecture decisions, review and the demo script.
+- **How you used AI:** Claude Code (Opus and Sonnet) with the Avalanche MCP server: smart contracts, Foundry tests, deploy and ICTT scripts, relayer setup, frontend, documentation. A second Claude Code session in read-only mode did independent security reviews of the contracts. A final QA and development pass ("son_rotus", 2026-12-05, `docs/audit/`) was run by Claude Code (Opus 5.5 and Sonnet 5.5) with independent review sub-agents: tests of the contracts (mutation testing, Halmos, deep fuzz), of the API, of the relayer scripts and of every page in three browsers; every defect was fixed from its root cause with a failing test first and a review (`docs/audit/FINDINGS.md`). Claude (chat) helped with research (Avalanche docs, Builder Console and avalanchego source), architecture decisions, review and the demo script.
 
 ---
 
@@ -157,13 +163,13 @@ TODO: Who has this problem, how they deal with it today, and why that is not goo
 
 ## 6. Solution
 
-TODO: What you built and how it solves the problem. Describe the user's path through the product step by step.
+Ulak is an invoice and payment app on its own Avalanche L1. The seller issues an invoice on the L1; the buyer pays it from Avalanche C-Chain with one USDC signature and no AVAX; the payment arrives on the L1 as native USDC, backed 1:1 by the USDC locked on C-Chain. The user's path:
 
-1. TODO: The user does …
-2. TODO: The contract / system does …
-3. TODO: The result is …
+1. The seller (approved by the operator) creates an invoice on `/seller` and sends the pay link `/pay/<id>`. The buyer opens it, connects a wallet and signs one USDC authorization (EIP-3009) on Fuji. The platform submits it and pays the gas.
+2. `UlakGateway` locks the USDC on C-Chain and sends a Teleporter message; our relayer delivers it to the L1 in a few seconds, where `UlakMinter` mints the same amount of native USDC and `InvoiceBook` applies it (partial payments are supported).
+3. The invoice shows Partial or Paid with a receipt that links every stop (Fuji tx, L1 tx). The seller withdraws the native USDC on the L1; the accountant can export a CSV.
 
-**What makes it different:** TODO: one or two points that set this apart from existing protocols.
+**What makes it different:** (1) USDC is the L1's gas token and every unit is backed by USDC locked on C-Chain, with the proof on the landing page and `/ops`. (2) The buyer needs one signature and no AVAX; the receipt shows each stop and its real delivery time.
 
 **Business model:** TODO: who pays, for what, how much.
 
@@ -171,11 +177,19 @@ TODO: What you built and how it solves the problem. Describe the user's path thr
 
 <!-- Screenshots or GIFs of the real product. Put the files in docs/assets/. -->
 
-TODO: Screenshots of the key screens.
+![Landing page](docs/assets/screenshot-1-home.png)
 
-<!-- ![Main screen](docs/assets/screenshot-1.png) -->
+*Landing (the receipt on the right is labelled "Example receipt").*
 
-**How to try it:** TODO: "do X - see Y" steps a judge can finish in under two minutes, plus any test wallet, faucet link or sample input they need. Never put real secrets or private keys here.
+![Payment receipt of invoice 1](docs/assets/screenshot-2-receipt.png)
+
+*`/pay/1?tx=0x5066af0f…`: the real payment of §3.2 with its Fuji and L1 transactions and the delivery time read from block timestamps.*
+
+![Ulak L1 transaction page](docs/assets/screenshot-3-l1-tx.png)
+
+*`/l1/tx/<hash>`: the receipt read from the L1 RPC, with Ulak's events decoded.*
+
+**How to try it:** (1) Open [ulak-rho.vercel.app/pay/1](https://ulak-rho.vercel.app/pay/1): invoice 1, paid 1.00 USDC. Add `?tx=0x5066af0fffcd94a3f6324f3739d55e1a6a970d53e470213a0a1a60ca2008b052` to see the receipt of its second payment and the delivery time. (2) Open any L1 link of §3.2, for example [`/l1/tx/0x84ed5f1e…`](https://ulak-rho.vercel.app/l1/tx/0x84ed5f1e5e7b8641a90777f97613db3e24e5089bae9933ca3f8a90928e2b2524), and compare it with `cast receipt` (the page prints the command). (3) On the landing page, "How this is checked" explains the locked-versus-supply figures. (4) Paying or creating an invoice needs a wallet the operator has approved (KYC is manual on testnet): ask the team, there is no public faucet or test wallet for it. No secret or private key is needed to read anything above.
 
 ## 8. Architecture
 
@@ -253,9 +267,14 @@ valid answer; an empty row is not.
 | Cross-chain message spoofing | Yes: anyone can send a Teleporter message to `UlakMinter` | `UlakMinter.receiveTeleporterMessage` requires `msg.sender` = the L1 TeleporterMessenger, source = Fuji C-Chain, origin = `UlakGateway` (set once). The relayer config also relays only messages whose origin is the gateway. `UlakGateway.receiveTeleporterMessage` reverts until an L1 releaser is set, then checks messenger, source = the L1 and origin = releaser | `test_Receive_RejectsWrongMessenger`, `test_Receive_RejectsWrongChain`, `test_Receive_RejectsWrongOriginSender`, `test_Receive_RejectsWhileGatewayUnset`, `test_E2E_ForeignSenderCannotMint`, `test_Release_SourceChecks`, `test_Release_ClosedWhileReleaserUnset` |
 | Bridge solvency (L1 supply vs. USDC locked) | Yes | Every native unit on the L1 is backed by USDC in `UlakGateway`: payments are minted 1:1 (6 → 18 decimals) only after the USDC is locked; the supply that existed before the bridge (genesis 1,000,000 − 999,995 sent to `0x…dEaD` − fees burnt at `0x0100…0`) is covered by 4.999947 USDC of collateral, rounded up. Live after the demo: 5,999,947 usdc6 locked ≥ 5,999,946,704,999,946,705 wei supply | Invariants (`OneWay.invariant.t.sol`, 128,000 calls each): paid = minted + in flight, gateway USDC = accounted locked ≥ minted, book balance = seller credit + pending refunds, refund never sent. On chain: `deploy.sh ow-collateral` |
 | Delivery out of gas | Yes | `requiredGasLimit` ≥ `MIN_REQUIRED_GAS` = 260,000: the worst `UlakMinter` path measured with `--isolate` (first delivery with an overpayment: 167,611 + 31,756 for the mint precompile = 199,367) + 30%; 63/64 of 260,000 = 255,937 still covers it. If a delivery still fails, Teleporter stores the message as failed (nothing minted, the mint is undone with the call) and **anyone** can run `retryMessageExecution` on the L1 with more gas | `OneWayGas.t.sol` (`test_Gas_MinRequiredGas`, `test_MinRequiredGasDeliversWorstCase`), `test_E2E_OutOfGasDeliveryIsRetried`, `test_E2E_FailedBeforeMintPermissionIsRetried` |
-| Refunds on the one-way bridge | Yes | Nothing travels back to C-Chain, so `InvoiceBook.refund` reverts with `RefundBridgeUnavailable` on `Rail.Minter` and the refund stays queued with its native backing on the L1 (nothing is burnt). The UI says "Queued: returns when the C-Chain exit opens." | `test_Book_RefundRevertsOnMinterRailAndQueueStays`, `invariant_RefundAlwaysReverts` |
-| Relayer liveness | Yes | One relayer (ours). It starts from the chain head (`process-missed-blocks: false`, see relayer/README.md), so a message sent while it is down is not picked up on restart; the payment is safe meanwhile (USDC locked, message stored on Fuji). `scripts/preflight.sh` lists such payments and `relayer/deliver.sh <fuji tx>` delivers one through the relayer's `/relay` API, tested live (invoice 2). One delivery costs at most 803,092 gas on the L1 (upper bound, measured against the real L1 Teleporter predeploy); the two live deliveries used 456,690 (first ever, cold storage) and 383,693 gas at 1 gwei, 0.00084 native together, so its 0.5 native covers several hundred deliveries | `OneWayDeliveryBudget.fork.t.sol`; live recovery test in relayer/README.md |
+| Refunds on the one-way bridge | Yes | Nothing travels back to C-Chain, so `InvoiceBook.refund` reverts with `RefundBridgeUnavailable` on `Rail.Minter` and the refund stays queued with its native backing on the L1 (nothing is burnt). **Known limit of the deployed `InvoiceBook`:** no other function can move a queued refund out either, so opening the C-Chain exit (`UlakGateway.setL1Releaser`) alone would not free it; that needs a redeployed book or an operator-side replacement (QA finding F-004, docs/audit). The API refuses the common causes up front (overpayment, unverified buyer or seller, closed invoice), and since the QA pass it also counts payments still on their way, so two concurrent payments cannot overpay one invoice. The UI says "Queued: returns when the C-Chain exit opens." | `test_Book_RefundRevertsOnMinterRailAndQueueStays`, `invariant_RefundAlwaysReverts` |
+| Relayer liveness | Yes | One relayer (ours). It starts from the chain head (`process-missed-blocks: false`, see relayer/README.md), so a message sent while it is down is not picked up on restart. **Measured on 2026-12-05 (QA finding SF-1):** icm-relayer v1.8.4 still asks the public Fuji RPC for 200-block log ranges on every WebSocket reconnect and on an hourly idle tick, the RPC allows 100, and the relayer exits and is restarted by Docker from the chain head (7 restarts in about 26 hours; the container restarts counted 6 → 7 at the predicted time). A payment sent inside that window is skipped and recovered by the watchdog (below); no Fuji RPC that accepts 200-block ranges has been verified yet, so this is a known limit, not a fix; the payment is safe meanwhile (USDC locked, message stored on Fuji). `scripts/preflight.sh` lists such payments and `relayer/deliver.sh <fuji tx>` delivers one through the relayer's `/relay` API, tested live (invoice 2). One delivery costs at most 803,092 gas on the L1 (upper bound, measured against the real L1 Teleporter predeploy); the two live deliveries used 456,690 (first ever, cold storage) and 383,693 gas at 1 gwei, 0.00084 native together, so its 0.5 native covers several hundred deliveries | `OneWayDeliveryBudget.fork.t.sol`; live recovery test in relayer/README.md |
 | Business errors inside the bridge call | Yes | `receiveTokens` reverts only on source checks. Unverified buyer, unknown/paid/cancelled invoice, wrong seller and overpayment go to a refund queue, because a revert would send the money to the fallback address without saying whose it is | `test_UnverifiedBuyer_QueuesFullAmount`, `test_PaidInvoice_QueuesRefund`, `test_CancelledInvoice_QueuesRefund`, `test_WrongSeller_QueuesRefund`, `test_UnissuedInvoiceWithZeroSeller_QueuesRefund`, `test_Overpayment_QueuesExcess`, `test_ViaRemote_RevertGoesToFallbackRecipient` |
+| Two payments overpaying one invoice (API race) | Yes: the open balance is read from the L1, which lags the Fuji tx by seconds | `/api/pay` keeps a per-invoice reservation of payments it has sent (`frontend/src/server/inflight.ts`), refuses a second payment that no longer fits, refuses a signature already being sent, and refuses a partial that would leave less than the 0.01 USDC minimum due. The registry is per server instance, like the rate limit: on several instances the race is narrowed, not closed. The contract still queues any excess as a refund (see the refunds row) | `pay.test.ts` ("in-flight payments") |
+| A foreign transaction shown as this invoice's receipt | Yes: `?tx=` is read from the URL | The pay page decodes the Fuji receipt's `PaymentSent` and drops a hash that pays another invoice (or no invoice) before reading any outcome | `paid-invoice.test.ts`, e2e `regressions.spec.ts` (F-001) |
+| Clickjacking, content sniffing, API abuse | Yes: the pay page sits around a wallet's "sign" step | `frame-ancestors 'none'` + `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` on every route (no script CSP yet: it needs nonces); `/api/pay` refuses bodies over 16 KiB, `/api/l1` counts bytes, charges a batch per item, needs an address for `eth_getLogs` (≤ 10,000 blocks) and caps answers at 3 MB; error replies never echo node messages | `headers.test.ts`, `l1-read.hardening.test.ts`, `pay.hardening.test.ts` |
+| Anyone can call `UlakGateway.pay` with a signature they hold | Yes (QA finding F-022) | `pay` is permissionless by design on the one-way bridge, so the API's KYC and open-balance checks protect the normal path only; a buyer who self-submits a signature for a closed invoice gets a queued refund (self-harm). The contract is frozen | `UlakGateway.fork.t.sol` |
+| `setRequiredGasLimit` has no upper bound | Yes (QA finding F-023) | Owner-only; a too-low value is refused (`MIN_REQUIRED_GAS`), an excessive one would ask relayers for more gas than a delivery needs; the owner can lower it. The contract is frozen | `ContractsDeep.t.sol` |
 
 **Static analysis:** Slither 0.11.4 (`slither . --filter-paths 'lib/|test/'` from `contracts/`, 100 detectors, 29 contracts): 21 results, all `naming-convention` and kept on purpose: immutables written in UPPER_CASE (`USDC`, `TELEPORTER`, `ULAK_MINTER`, ...) and `IFiatTokenV2.DOMAIN_SEPARATOR()`, whose name is fixed by EIP-2612/EIP-3009. Fixed along the way: `PayRouterSet` now indexes its address (`unindexed-event-address`); `reentrancy-benign` in `UlakGateway.pay` and `reentrancy-events` in `UlakMinter` (state and event moved before the external calls). No medium or high results.
 
@@ -265,20 +284,16 @@ valid answer; an empty row is not.
 |---|---|---|
 | Contracts | Solidity 0.8.25 (EVM shanghai), Foundry, OpenZeppelin 5.7.0 | Same compiler and EVM target as icm-contracts v1.0.9, whose ICTT interfaces we implement; shanghai runs on both C-Chain and the L1 |
 | Frontend | Next.js 16 (App Router), React 19, wagmi 3 + viem 2, TanStack Query, Tailwind CSS 4 (theme and utilities, no preflight) with plain CSS for the receipt design, fonts via `next/font` (Fraunces, Source Sans 3, JetBrains Mono) | Injected wallets only, typed EIP-712 signing and L1 reads with viem; no UI or animation library: the receipt edges, stamp and printing effects are CSS, and every motion is off under reduced motion |
-| Backend / indexing | TODO | TODO |
-| Oracles / data | TODO | TODO |
-| AI / ML | TODO: model, provider, framework, or "N/A" | TODO |
-| Blockchain | TODO: network, language, tooling | TODO |
+| Backend / indexing | Next.js route handlers (`/api/pay` relays the buyer's signed authorization with the platform key; `/api/l1` is a cached, read-only proxy to the L1 RPC); icm-relayer v1.8.4 in Docker plus a Bash watchdog (`relayer/`) | The platform key pays the buyer's gas; the proxy keeps the managed L1 node under its rate limit. No indexer: the app reads events straight from the RPCs |
+| Oracles / data | N/A | No prices: USDC is paid and settled as USDC (§8.1) |
+| AI / ML | N/A | The product has no AI component; AI was used to build it (§4) |
+| Blockchain | Avalanche Fuji C-Chain and the Ulak L1 (Solidity, Foundry, viem, wagmi); Teleporter and Warp for ICM; nativeMinter, txAllowList and rewardManager precompiles | See §2 |
 
 ## 10. AI and agents
 
 <!-- If your project has no AI component, write "N/A". -->
 
-- **Model(s) and provider:** TODO
-- **What the AI decides on its own:** TODO: which decisions the agent takes without a human, and which still need one.
-- **Tools / onchain actions available to the agent:** TODO, with their limits (spending caps, allowlists, session keys).
-- **Agent loop:** TODO: how it observes, decides and acts, and how often.
-- **Guardrails:** TODO: limits, validations, human approval steps, what happens when the model is wrong.
+N/A. Ulak has no AI component at runtime: no model decides, signs or sends anything. AI was used only to build and test it (§4).
 
 ## 11. Getting started
 
@@ -361,9 +376,10 @@ forge test --isolate --match-contract OneWayGasTest -vv                 # MIN_RE
 forge test --isolate --match-contract OneWayDeliveryBudgetForkTest -vv  # relayer cost per L1 delivery (forks the live L1; needs L1_RPC_URL)
 ```
 
-**One-way bridge tests** (153 tests in total pass with `L1_RPC_URL` set; `src/` coverage 100%):
+**One-way bridge tests** (170 tests in total pass with `FUJI_RPC_URL` and `L1_RPC_URL` set; `src/` coverage 100%):
 - `UlakGateway.fork.t.sol` (19): real Fuji USDC and real Fuji TeleporterMessenger; the `SendCrossChainMessage` fields, USDC locked, nonce binding, salt, expiry, wrong signer, reuse, a Teleporter revert leaves the authorization unspent, collateral, no owner exit, release only from the L1 releaser.
 - `OneWayIntegration.fork.t.sol` (7): two real TeleporterMessengers end to end: partial, full and over-payment, unverified buyer, a foreign sender, and two failed deliveries completed with `retryMessageExecution`.
+- `ContractsDeep.t.sol` (17, no RPC needed): added by the QA pass after mutation testing (docs/audit/contracts-deep.md): every `UlakGateway` exit check without a fork, owner-only and reentrancy modifiers, events never asserted before; `test/halmos/UlakHalmos.t.sol` holds 9 symbolic properties for Halmos.
 - `UlakMinter.t.sol` (21), `OneWay.invariant.t.sol` (4 invariants), `OneWayGas.t.sol` (3), `OneWayVectors.fork.t.sol` (writes `test/vectors/oneway-vectors.json`, which `frontend/src/lib/pay.oneway.test.ts` reproduces).
 - **Mocked in the tests:** the Warp precompile (`test/mocks/MockWarp.sol`; a fork has no precompiles, they are native code in avalanchego) and the nativeMinter precompile. The live demo in §3.2 uses the real ones.
 
@@ -382,11 +398,13 @@ Next.js 16.5 (App Router, TypeScript, Tailwind), wagmi 3 + viem 2 with injected 
 ```bash
 cd frontend
 npm ci
-npm test            # vitest: payment vectors, amount parsing, /api/pay, journey, CSV, bridge decoding
+npm test            # vitest, 186 tests (+3 skipped, documented): payment vectors, amount parsing, /api/pay and /api/l1, journey, CSV, bridge decoding, headers
 npm run typecheck
 npm run build
 npm run abi         # regenerate src/abi from the Foundry build (needs forge; output is committed)
 ```
+
+End-to-end tests (Playwright, in `e2e/`, its own package so the frontend build is unchanged): `cd e2e && npm ci && npx playwright install chromium`; start the proxy (`node rpc-proxy.mjs`, upstream from `L1_RPC_URL`); build the frontend with `NEXT_PUBLIC_FUJI_RPC_URL=http://127.0.0.1:8645/fuji NEXT_PUBLIC_L1_RPC_URL=http://127.0.0.1:8645/l1` and `next start -p 3100` it with `FUJI_RPC_URL` and `L1_RPC_URL` set to the same two URLs; then `E2E_BASE_URL=http://127.0.0.1:3100 npx playwright test --project chromium`. They talk to the chains only through `e2e/rpc-proxy.mjs` (a record/replay JSON-RPC proxy with a per-chain rate limit, so a test run cannot trigger the managed L1 node's 429); a guard fails any test that reaches an RPC directly. `@live` tests send real testnet transactions and are excluded by default.
 
 Environment variables are listed in `frontend/.env.example`. Public ones (`NEXT_PUBLIC_*`) are inlined into the browser bundle at build time; the only secret is `PLATFORM_PRIVATE_KEY`, read by `/api/pay` on the server (`src/server/platform.ts`, guarded by `server-only`).
 
@@ -416,12 +434,14 @@ Environment variables are listed in `frontend/.env.example`. Public ones (`NEXT_
 ## 12. Project structure
 
 ```text
-TODO: a short tree of the important folders and files, e.g.
 .
-├── contracts/      Solidity contracts, tests and deploy scripts
-├── app/            frontend
-├── hackathon.json  facts for the jury and the judge tool
-└── docs/           diagrams and screenshots
+├── contracts/      Solidity (UlakGateway, UlakMinter, InvoiceBook, KycGate, PayRouter), Foundry tests, deploy and ICTT scripts
+├── frontend/       Next.js app: pay page, seller dashboard, ops page, /l1/tx, /api/pay, /api/l1
+├── relayer/        icm-relayer config, run.sh, deliver.sh, watchdog.sh (relayer/README.md)
+├── scripts/        preflight.sh, check-submission.mjs
+├── e2e/            Playwright suite, RPC record/replay proxy, invariants script (own package)
+├── docs/           assets (screenshots) and audit/ (the final QA pass: findings, decisions, evidence)
+└── hackathon.json  facts for the jury and the judge tool
 ```
 
 ## 13. What works, what does not
@@ -437,13 +457,13 @@ TODO: a short tree of the important folders and files, e.g.
 | On-chain proof on the landing page and /ops (locked on C-Chain, supply on Ulak, fees to treasury) | ✅ Working, live reads | `UlakGateway.totalLockedUsdc6` on Fuji; L1 supply = genesis alloc + nativeMinter mints − `0x…dEaD` − burnt fees (same formula as `deploy.sh ow-collateral`); treasury = balance of `rewardManager.currentRewardAddress()`. The sentence is derived from the numbers. The landing's receipt is labelled "Example receipt" and is not a real invoice. |
 | Partial payments, overpayment and unverified-buyer refunds queued, seller payout | ✅ Working | Seller withdraws native USDC on the L1 ("Paid out on Ulak L1.") |
 | KYC provider | 🧪 Mocked | KYC is approved manually by the operator on testnet (`KycGate.setVerified`, `ops/access.sh`) |
-| Refunds and seller cash-out back to C-Chain | ❌ Not available (known constraint, not a mock) | No L1 → C-Chain path today (§15). Refunds stay queued on the L1 with their backing; `InvoiceBook.refund` reverts `RefundBridgeUnavailable`; the UI says "Queued: returns when the C-Chain exit opens." `UlakGateway` releases USDC only on a message from an L1 releaser, which is not set |
+| Refunds and seller cash-out back to C-Chain | ❌ Not available (known constraint, not a mock) | No L1 → C-Chain path today (§15). Refunds stay queued on the L1 with their backing; `InvoiceBook.refund` reverts `RefundBridgeUnavailable` and no other function of the deployed book moves them, so the exit alone would not free them (§8.1, F-004); the UI says "Queued: returns when the C-Chain exit opens." `UlakGateway` releases USDC only on a message from an L1 releaser, which is not set |
 | ICTT rail (`PayRouter`, `InvoiceBook` native rail, `ictt.sh`) | 🟡 Built and tested, not deployed | Needs L1 → C-Chain relaying for `registerWithHome` and refunds; kept for the roadmap |
 | Failed delivery (out of gas, minter not enabled) | ✅ Handled | Teleporter stores it as failed and anyone can run `retryMessageExecution` on the L1; tested in `OneWayIntegration.fork.t.sol`, never needed live |
 | Warp precompile | 🧪 Mocked in fork tests only | `MockWarp` stands in for the precompile in Foundry (a fork has no precompiles); the live demo used the real Warp |
 | nativeMinter admin | ✅ Kept on purpose (emergency stop) | The deployer stays Admin so it can disable `UlakMinter` (`setNone`) if a bug shows up. It could also mint without backing, which the public backing check would show. On mainnet: a multisig (§8.1) |
 | Relayer health endpoint | 🟡 Reports down | `/health` returns 503 because `network-all` also tracks the L1 subnet, whose validator the relayer cannot reach (0/100 stake). `relayers-all` is up and deliveries are not affected: C-Chain messages are signed by the Primary Network. `scripts/preflight.sh` checks `relayers-all` |
-| Payment sent while the relayer is down | ✅ Recovered automatically by the watchdog, tested live | The relayer starts from the chain head (`process-missed-blocks: false`, needed because its 200-block catch-up exceeds the public Fuji RPC's 100-block limit), so it does not pick such a payment up on restart. A 429 from the managed L1 RPC during a normal delivery can do the same: the relayer retries 5 times without delay, exits and restarts from the head. **During the demo `caffeinate -s relayer/watchdog.sh` runs**: every 60 s it restarts the relayer if it is down and delivers every payment not received on the L1 with `relayer/deliver.sh` (the relayer's `/relay` API), reading the L1 at most once every 10 s and waiting on 429. Tests on 2026-12-04: invoice 2 paid with the relayer stopped, delivered by `deliver.sh` (Fuji `0x86c00940…` → L1 `0xb45f7e0d…`); invoice 3 paid with the relayer stopped, the watchdog restarted the relayer and delivered it itself (Fuji `0xbcee93a1…` → L1 `0x72e4911b…`). Both invoices Paid. Details and timeline in relayer/README.md |
+| Payment sent while the relayer is down | ✅ Recovered automatically by the watchdog, tested live | The relayer starts from the chain head (`process-missed-blocks: false`, needed because its 200-block catch-up exceeds the public Fuji RPC's 100-block limit), so it does not pick such a payment up on restart. The same 200-block request still happens on every WebSocket reconnect and hourly, so the relayer also restarts itself about every hour (QA finding SF-1, §8.1); each restart opens a window of 13 s to 22 min that the watchdog covers. `caffeinate -s` keeps the Mac awake only on AC power: keep it plugged in during the jury window. A 429 from the managed L1 RPC during a normal delivery can do the same: the relayer retries 5 times without delay, exits and restarts from the head. **During the demo `caffeinate -s relayer/watchdog.sh` runs**: every 60 s it restarts the relayer if it is down and delivers every payment not received on the L1 with `relayer/deliver.sh` (the relayer's `/relay` API), reading the L1 at most once every 10 s and waiting on 429. Tests on 2026-12-04: invoice 2 paid with the relayer stopped, delivered by `deliver.sh` (Fuji `0x86c00940…` → L1 `0xb45f7e0d…`); invoice 3 paid with the relayer stopped, the watchdog restarted the relayer and delivered it itself (Fuji `0xbcee93a1…` → L1 `0x72e4911b…`). Both invoices Paid. Details and timeline in relayer/README.md |
 | L1 explorer and source verification | 🟡 Partial | Builder Hub explorer pages open only for visitors who added the L1; no verifier for the L1, so `deploy.sh ow-l1-bytecode` compares the on-chain code with the source |
 | L1 validator uptime | 🟡 Needs a top-up | One managed validator; its P-Chain balance (223,192,192 nAVAX at 512 nAVAX/s on 2026-12-04) lasts until about 2026-12-09 |
 
@@ -479,7 +499,7 @@ TODO: a short tree of the important folders and files, e.g.
 
 ## 16. License
 
-TODO: e.g. MIT, see [LICENSE](LICENSE). The template ships with MIT; change it if you need to.
+MIT, see [LICENSE](LICENSE).
 
 ---
 

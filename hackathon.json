@@ -127,10 +127,40 @@
       "what": "Recovery test B: relayer/watchdog.sh restarted the stopped relayer, saw the payment still undelivered after 846 s and delivered it via relayer/deliver.sh; invoice 3 Paid (two watchdog bugs found in its first runs were fixed before this delivery)",
       "chainId": 362699,
       "txHash": "0x72e4911b62df658394cb8713050df8f902004bf5a40a4eec74261f6cbded90e2"
+    },
+    {
+      "what": "QA run: a test seller creates invoice 4 for 0.10 USDC on the Ulak L1",
+      "chainId": 362699,
+      "txHash": "0x168e80c2a62e752522ab20d398d7e932871e4a636ad3b2cd79797533d4f00010"
+    },
+    {
+      "what": "QA run: test buyer signs 0.04 USDC once; the platform submits it and UlakGateway locks it on C-Chain",
+      "chainId": 43113,
+      "txHash": "0x56912752a972fd9ae84b18563716d318ece64e88c3305eb0ee105dc3f3b64832"
+    },
+    {
+      "what": "QA run: relayer delivers it: invoice 4 Partial",
+      "chainId": 362699,
+      "txHash": "0xd0e222d583dc77d085b169b6dacd072dd4d45daae8c7d00009abe34060311d0f"
+    },
+    {
+      "what": "QA run: buyer pays the remaining 0.06 USDC",
+      "chainId": 43113,
+      "txHash": "0x01d58ca3b007b9d20aba5ba751c0596b8cb27e549ba91eec69e14b23b0ca71ad"
+    },
+    {
+      "what": "QA run: relayer delivers it: invoice 4 Paid",
+      "chainId": 362699,
+      "txHash": "0xaefec240a73ac8446b6dc879426d0299a470d06927eba9d95e5115d30de74a52"
+    },
+    {
+      "what": "QA run: the test seller withdraws 0.10 on the L1",
+      "chainId": 362699,
+      "txHash": "0x146affe7685b97c2099bb0686237118957ad7c5706b6a9cef8a03c4c3354f517"
     }
   ],
   "mocked": [
     "KYC provider: KYC is approved manually by the operator on testnet"
   ],
-  "aiTools": "Claude Code (Opus and Sonnet) with the Avalanche MCP server: smart contracts, Foundry tests, deploy and ICTT scripts, relayer setup, frontend, documentation. A second Claude Code session in read-only mode did independent security reviews of the contracts. Claude (chat) helped with research (Avalanche docs, Builder Console and avalanchego source), architecture decisions, review and the demo script."
+  "aiTools": "Claude Code (Opus and Sonnet) with the Avalanche MCP server: smart contracts, Foundry tests, deploy and ICTT scripts, relayer setup, frontend, documentation. A second Claude Code session in read-only mode did independent security reviews of the contracts. A final QA and development pass on 2026-12-05 (docs/audit/) used Claude Code (Opus 5.5 and Sonnet 5.5) with independent review sub-agents: tests of contracts, API, relayer scripts and every page in three browsers, with fixes from the root cause. Claude (chat) helped with research (Avalanche docs, Builder Console and avalanchego source), architecture decisions, review and the demo script."
 }

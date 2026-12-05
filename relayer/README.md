@@ -49,6 +49,19 @@ relayer starts from the chain head ("processed-missed-blocks set to false, start
 chain head" in the log), so **a payment sent while the relayer is down is not picked up later**.
 The USDC stays locked in `UlakGateway` and the message stays on Fuji; nothing is lost, it is late.
 
+**Still crashes about hourly (found 2026-12-05, son_rotus SF-1).** `process-missed-blocks: false` only
+sets where processing starts. v1.8.4 asks for a 200-block `eth_getLogs` range again on every
+WebSocket reconnect and on an hourly idle tick (`relayer/listener.go`, `vms/evm/subscriber.go`), the
+public Fuji RPC rejects it ("block range too large"), the relayer exits and Docker restarts it from
+the chain head. Seven restarts were counted in about 26 hours, all matching either a reconnect (Mac
+sleep) or the hourly tick. A payment sent inside the restart window (13 s to 22 min) is skipped:
+`watchdog.sh` delivers it, normally within about two minutes. No relayer config key prevents it. The
+only lever is a Fuji RPC that accepts 200-block ranges for `source-blockchains[0].rpc-endpoint`: check a
+candidate with `eth_getLogs` over 200 blocks first, then change `config.json` and restart the relayer
+(it is bind-mounted from the `~/Projects/ulak` checkout, so editing that file there goes live within
+the hour). Until then keep the watchdog running and the Mac on AC power (`caffeinate -s` does not keep
+a Mac on battery awake).
+
 **Recovery** (tested live on 2026-12-04, see below):
 
 ```bash
