@@ -87,6 +87,16 @@ describe("handlePay", () => {
     expect(send).toHaveBeenCalledWith({ simulated: true });
   });
 
+  it("a Core-style signature (v = 0/1) is sent with v = 27/28", async () => {
+    const { d, simulate } = deps();
+    const v = parseInt(body.signature.slice(-2), 16);
+    const zeroOne = body.signature.slice(0, -2) + (v - 27).toString(16).padStart(2, "0");
+    const r = await handlePay({ ...body, signature: zeroOne }, d);
+    expect(r.status).toBe(200);
+    const sent = (simulate.mock.calls as unknown as [{ args: readonly unknown[] }][])[0][0].args.at(-1);
+    expect(sent).toBe(body.signature);
+  });
+
   it("bad nonce (different amount than signed)", async () => {
     const { d, simulate } = deps();
     const r = await handlePay({ ...body, value: "6000000" }, d);

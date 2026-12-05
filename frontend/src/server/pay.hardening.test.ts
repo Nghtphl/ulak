@@ -156,7 +156,8 @@ describe("audit /api/pay: input validation", () => {
     expect(code(await handlePay({ ...body, salt: "0X" + body.salt.slice(2) }, d()))).toBe("invalid_request");
     expect(code(await handlePay({ ...body, from: "0x1234" }, d()))).toBe("invalid_request");
     expect(code(await handlePay({ ...body, signature: body.signature.slice(0, -1) }, d()))).toBe("invalid_request");
-    expect(code(await handlePay({ ...body, signature: body.signature.slice(0, -2) }, d()))).toBe("invalid_request"); // 64 bytes
+    expect(code(await handlePay({ ...body, signature: body.signature.slice(0, -4) }, d()))).toBe("invalid_request"); // 63 bytes
+    expect(code(await handlePay({ ...body, signature: body.signature.slice(0, -2) }, d()))).toBe("ok"); // 64 bytes: EIP-2098 compact, normalized
     expect(code(await handlePay({ ...body, signature: "0x" + "ab".repeat(2049) }, d()))).toBe("invalid_request");
     expect(code(await handlePay({ ...body, signature: "0x" + "ab".repeat(2048) }, d()))).toBe("ok"); // ERC-1271 sized, left to simulation
     expect(code(await handlePay({ ...body, nonce: "0x" + body.nonce.slice(2).toUpperCase(), salt: "0x" + body.salt.slice(2).toUpperCase() }, d()))).toBe("ok");

@@ -4,6 +4,7 @@
 // same signature) -> send with the platform key -> return the
 // hash at once (no receipt wait: Vercel time limits).
 import { BaseError, HttpRequestError, InsufficientFundsError, TimeoutError, getAddress, type Address, type Hex, type PublicClient } from "viem";
+import { normalizeSignature } from "@/lib/signature";
 import { z } from "zod";
 import { payRouterAbi } from "@/abi/payRouter";
 import { ulakGatewayAbi } from "@/abi/ulakGateway";
@@ -25,7 +26,8 @@ const uint = z
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "must be an address").transform((s) => getAddress(s));
 const bytes32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/, "must be 32 bytes hex").transform((s) => s.toLowerCase() as Hex);
 // 65-byte ECDSA, or longer for ERC-1271 smart wallets; capped at 2 KiB.
-const signature = z.string().regex(/^0x(?:[0-9a-fA-F]{2}){65,2048}$/, "must be a hex signature").transform((s) => s as Hex);
+// 64 bytes (EIP-2098 compact) and v = 0/1 are normalized to the 65-byte v = 27/28 form USDC accepts.
+const signature = z.string().regex(/^0x(?:[0-9a-fA-F]{2}){64,2048}$/, "must be a hex signature").transform((s) => normalizeSignature(s as Hex));
 
 export const payRequestSchema = z.strictObject({
   invoiceId: uint,

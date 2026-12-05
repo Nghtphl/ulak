@@ -18,6 +18,7 @@ import { isPayable, remainingUsdc6, statusName } from "@/lib/invoice";
 import type { Stage } from "@/lib/journey";
 import { SIGNATURE_TTL_SECONDS, buildAuthorization, nonceFor, payeeOf, randomSalt, typedData } from "@/lib/pay";
 import { decodeRef } from "@/lib/ref";
+import { normalizeSignature } from "@/lib/signature";
 import { walletOn } from "@/lib/wallet-client";
 import { useJourney } from "@/hooks/useJourney";
 import { ConnectButton } from "./ConnectButton";
@@ -189,7 +190,8 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
         nonce,
         nowSeconds: BigInt(Math.floor(Date.now() / 1000)),
       });
-      const signature = await wallet.signTypedData({ account: wallet.account.address, ...typedData(domain, auth) });
+      // Core returns v as 0/1 (or a 64-byte compact signature); USDC only takes v = 27/28.
+      const signature = normalizeSignature(await wallet.signTypedData({ account: wallet.account.address, ...typedData(domain, auth) }));
       payment = {
         invoiceId: idText,
         seller: inv.seller,
