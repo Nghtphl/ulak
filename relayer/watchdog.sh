@@ -3,7 +3,7 @@
 #
 #   caffeinate -s relayer/watchdog.sh       # -s: the Mac does not sleep while on AC power
 #
-# Every WATCHDOG_INTERVAL seconds (default 60):
+# Every WATCHDOG_INTERVAL seconds (default 15):
 # 1. Relayer: only a container that is stopped (exited/created) is started again (docker start), and
 #    a missing one is created with relayer/run.sh. A running container is never touched: /health
 #    answers 503 by design (the L1 validator is unreachable over P2P), so it is not a restart reason.
@@ -13,7 +13,7 @@
 #    reads its config) is not restarted into a 429 loop (2026-12-05 11:31-11:45 UTC).
 # 2. Payments: lists every UlakGateway PaymentSent from Routescan's public log API (the public
 #    Fuji RPC cannot scan history), and for each payment not yet known as delivered and older than
-#    WATCHDOG_GRACE seconds (default 45; the relayer itself needs 2-4 s), asks the L1
+#    WATCHDOG_GRACE seconds (default 20; the relayer itself needs 2-5 s), asks the L1
 #    TeleporterMessenger messageReceived(id). Not received -> relayer/deliver.sh <fuji tx>.
 #    Delivered message IDs are remembered in relayer/.watchdog-delivered, so each is read once.
 # L1 reads go through relayer/l1.sh: one call every 10 s at most, waits on HTTP 429.
@@ -23,8 +23,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 set -a; . ../.env; set +a
 . ./l1.sh
 
-INTERVAL=${WATCHDOG_INTERVAL:-60}
-GRACE=${WATCHDOG_GRACE:-45}
+INTERVAL=${WATCHDOG_INTERVAL:-15}
+GRACE=${WATCHDOG_GRACE:-20}
 LOG=${WATCHDOG_LOG:-$PWD/watchdog.log}
 DONE_FILE=$PWD/.watchdog-delivered
 CONTAINER=ulak-icm-relayer

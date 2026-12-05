@@ -142,15 +142,18 @@ caffeinate -s relayer/watchdog.sh   # foreground; Ctrl-C to stop. -s keeps the M
 tail -f relayer/watchdog.log        # in another terminal: every action, with UTC time
 ```
 
-Every 60 s (`WATCHDOG_INTERVAL`):
+Every 15 s (`WATCHDOG_INTERVAL`; was 60 s until 2026-12-05):
 1. **Relayer up?** A stopped container is started again (`docker start`); a removed one is
    started with `relayer/run.sh`; then it waits until the relayer API answers.
 2. **Every payment delivered?** It lists `UlakGateway`'s `PaymentSent` events from Routescan's
    public log API (the public Fuji RPC cannot scan history) and, for each payment older than
-   45 s (`WATCHDOG_GRACE`; the relayer itself takes 2–4 s) that it has not yet seen delivered,
+   20 s (`WATCHDOG_GRACE`, was 45 s; the relayer itself takes 2–5 s) that it has not yet seen delivered,
    reads `messageReceived` on the L1 TeleporterMessenger. If it was not received, it runs
    `relayer/deliver.sh <fuji tx>`. Delivered message IDs are kept in `relayer/.watchdog-delivered`,
    so each payment costs one L1 read, once.
+   Worst case for a missed payment: grace 20 s + one 15 s round ≈ 35 s until `deliver.sh` starts
+   (+ up to 10 s if the L1 read has to wait its turn, + about 15 s for the delivery itself).
+   Routescan's index can lag behind the chain; that delay is not in these numbers.
 3. **The L1 RPC limit.** All L1 reads of the watchdog and `deliver.sh` go through `relayer/l1.sh`:
    at most one call every 10 s (`L1_MIN_GAP`), and after an error (HTTP 429 or other) it waits 30,
    60, then 120 s before trying again. The relayer's own L1 calls are not counted.
