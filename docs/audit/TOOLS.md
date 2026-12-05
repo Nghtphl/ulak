@@ -32,3 +32,12 @@ Installed with `npm install --ignore-scripts`.
 ## Temporary tools (npx / official docker image, not added to any package.json)
 | Tool | Source checked | Status |
 |---|---|---|
+| Lighthouse 13.7.0 (`npx lighthouse@13.7.0`) | npm, Google (GoogleChrome/lighthouse), Apache-2.0 | used for the performance/a11y/SEO baseline and the after run; nothing installed |
+| ShellCheck 0.12.0 (`koalaman/shellcheck:stable`, digest `sha256:c9a9cafa…c1cc00f`) | Docker Hub, ShellCheck author, GPL-3.0 | lint of relayer/ and scripts/ (inv-scripts.md) |
+| Aderyn 0.6.8 | github.com/Cyfrin/aderyn (Cyfrin), GPL-3.0; repository archived, binaries withdrawn, so built from the checksum-verified source tarball (hash in contracts-deep.md §1) | static analysis, scratch copy only |
+| Certora Gambit v1.0.6 | github.com/Certora/gambit (Certora), MIT; release binary, sha256 in contracts-deep.md §1 | mutation testing, scratch copy only |
+| Halmos 0.3.3 (`ghcr.io/a16z/halmos:0.3.3`) | a16z, AGPL-3.0, official image named in its README; 2.6 GB image removed afterwards | symbolic checks, scratch copy only |
+
+Nothing was added to `frontend/package.json` or `contracts/` dependencies. The new contract and
+Halmos tests are source files under `contracts/test/` only. `scripts/check-submission.mjs` was edited
+(RPC pacing, SF-7).
