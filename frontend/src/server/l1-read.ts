@@ -44,6 +44,11 @@ const BURST = 10;
 const COOLDOWN_MS = 30_000;
 const RATE_PER_S = 4;
 
+/** Under Vercel's 4.5 MB response limit, with room for the JSON-RPC envelope and a batch. */
+const MAX_ANSWER_BYTES = 3 * 1024 * 1024;
+/** Widest eth_getLogs block range accepted when both ends are numbers (the app asks for 100). */
+export const MAX_LOG_RANGE = 10_000n;
+
 const BUSY_CODE = -32005;
 type RpcError = { code: number; message: string; data?: unknown };
 /** A node answer without its id: what is cached and shared between callers. */
@@ -107,11 +112,13 @@ export function createL1Reader(deps: Deps) {
   const settled = (tag: unknown) => isHexNumber(tag) && head >= 0n && BigInt(tag) <= head;
 
   function ttl(req: RpcRequest, answer: Answer): number {
+    const p = req.params ?? [];
     if ("error" in answer) {
+      // A simulation before a write (it carries `from`) must see the latest state, even when it reverts.
+      if (req.method === "eth_call" && (p[0] as { from?: unknown } | undefined)?.from) return 0;
       // A revert is an answer about the current state; anything else (limits, node trouble) is not cached.
       return answer.error.code === 3 || /revert/i.test(answer.error.message) ? HEAD_TTL_MS : 0;
     }
-    const p = req.params ?? [];
     const r = answer.result;
     switch (req.method) {
       case "eth_chainId":
@@ -154,20 +161,28 @@ export function createL1Reader(deps: Deps) {
         const res = await doFetch(deps.upstream, { method: "POST", headers: { "content-type": "application/json" }, body, cache: "no-store" });
         status = res.status;
         retryAfterMs = Number(res.headers.get("retry-after")) * 1000 || 0;
-        if (res.ok) json = await res.json();
+        // A 4xx other than 429 can carry the node's own JSON-RPC error (bad params): pass it on.
+        if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429)) json = await res.json().catch(() => null);
       } catch {
         status = 0; // network error: retried like a 5xx
       } finally {
         release();
       }
       const a = json as Partial<{ result: unknown; error: RpcError }> | null;
+      // A 4xx that is not a JSON-RPC answer is the caller's problem, not worth five attempts.
+      if (status >= 400 && status < 500 && status !== 429 && !(a && ("result" in a || a.error)))
+        return { error: { code: -32602, message: "The Ulak L1 RPC refused the request." } };
       const limited = status === 429 || a?.error?.code === BUSY_CODE;
       upstreamCalls++;
       if (limited) {
         limitedCalls++;
         console.warn(`/api/l1 upstream ${status || "error"} on ${req.method}, attempt ${attempt + 1}`);
       }
-      if (a && !limited && ("result" in a || a.error)) return a.error ? { error: a.error } : { result: a.result };
+      if (a && !limited && ("result" in a || a.error)) {
+        if (!a.error && JSON.stringify(a.result).length > MAX_ANSWER_BYTES)
+          return { error: { code: -32005, message: "The answer is too large. Ask for a narrower block range." } };
+        return a.error ? { error: a.error } : { result: a.result };
+      }
       if (attempt >= RETRY_DELAYS_MS.length) {
         if (limited) pausedUntil = Math.max(pausedUntil, now() + COOLDOWN_MS);
         return { error: { code: BUSY_CODE, message: "The Ulak L1 RPC is busy. Try again in a few seconds." } };
@@ -222,6 +237,15 @@ export function validate(item: unknown): RpcRequest | RpcResponse {
     return { jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid JSON-RPC request." } };
   if (!READ_METHODS.has(o.method))
     return { jsonrpc: "2.0", id, error: { code: -32601, message: `${o.method} is not available here: this endpoint only reads.` } };
+  if (o.method === "eth_getLogs") {
+    // Only logs of a contract (or one block): a filter with no address would scan every contract's
+    // events over any range (F-013).
+    const f = (o.params?.[0] ?? {}) as { address?: unknown; blockHash?: unknown; fromBlock?: unknown; toBlock?: unknown };
+    if (!f.address && !f.blockHash)
+      return { jsonrpc: "2.0", id, error: { code: -32602, message: "eth_getLogs needs an address (or a blockHash) here." } };
+    if (isHexNumber(f.fromBlock) && isHexNumber(f.toBlock) && BigInt(f.toBlock) - BigInt(f.fromBlock) > MAX_LOG_RANGE)
+      return { jsonrpc: "2.0", id, error: { code: -32602, message: `eth_getLogs spans more than ${MAX_LOG_RANGE} blocks. Ask for a narrower range.` } };
+  }
   return { jsonrpc: "2.0", id, method: o.method, params: o.params };
 }
 
