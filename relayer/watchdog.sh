@@ -4,8 +4,13 @@
 #   caffeinate -s relayer/watchdog.sh       # -s: the Mac does not sleep while on AC power
 #
 # Every WATCHDOG_INTERVAL seconds (default 60):
-# 1. Relayer: if the container is stopped it is started again (docker start); if it is gone,
-#    relayer/run.sh starts a new one. Then it waits until the relayer API answers.
+# 1. Relayer: only a container that is stopped (exited/created) is started again (docker start), and
+#    a missing one is created with relayer/run.sh. A running container is never touched: /health
+#    answers 503 by design (the L1 validator is unreachable over P2P), so it is not a restart reason.
+#    "restarting" is left to Docker's restart policy. Starts are at least WATCHDOG_BACKOFF seconds
+#    apart (default 300), doubling after each start up to 1800, back to the default once the relayer
+#    has run for 10 minutes: a relayer that dies at start (e.g. HTTP 429 from the L1 node while it
+#    reads its config) is not restarted into a 429 loop (2026-12-05 11:31-11:45 UTC).
 # 2. Payments: lists every UlakGateway PaymentSent from Routescan's public log API (the public
 #    Fuji RPC cannot scan history), and for each payment not yet known as delivered and older than
 #    WATCHDOG_GRACE seconds (default 45; the relayer itself needs 2-4 s), asks the L1
@@ -14,7 +19,7 @@
 # L1 reads go through relayer/l1.sh: one call every 10 s at most, waits on HTTP 429.
 # Every action goes to relayer/watchdog.log (and the terminal).
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 set -a; . ../.env; set +a
 . ./l1.sh
 
@@ -31,15 +36,38 @@ TOPIC=$(cast keccak "PaymentSent(uint256,address,address,uint256,bytes32,bytes32
 : "${ULAK_GATEWAY:?ULAK_GATEWAY is not set in .env}" "${L1_RPC_URL:?L1_RPC_URL is not set in .env}"
 touch "$DONE_FILE"
 
+BACKOFF_MIN=${WATCHDOG_BACKOFF:-300}
+BACKOFF_MAX=1800
+BACKOFF=$BACKOFF_MIN
+LAST_START=0
+now_s() { echo "${WATCHDOG_NOW:-$(date +%s)}"; } # WATCHDOG_NOW: tests only
+
 log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" | tee -a "$LOG"; }
 L1_LOG=log
 trap 'log "watchdog stopped"; exit 0' INT TERM
 
 ensure_relayer() {
-  local state code
+  local state code started up wait
   # docker inspect prints an empty line and fails when the container does not exist.
   state=$(docker inspect -f '{{.State.Status}}' "$CONTAINER" 2>/dev/null) || state=missing
-  [ "$state" = "running" ] && return 0
+  if [ "$state" = "running" ]; then
+    # Healthy for 10 minutes: the next start (if ever needed) waits the minimum again.
+    started=$(docker inspect -f '{{.State.StartedAt}}' "$CONTAINER" 2>/dev/null | cut -c1-19)
+    up=$(( $(now_s) - $(date -u -j -f '%Y-%m-%dT%H:%M:%S' "$started" +%s 2>/dev/null || echo "$(now_s)") ))
+    [ "$up" -ge 600 ] && BACKOFF=$BACKOFF_MIN
+    return 0
+  fi
+  if [ "$state" = "restarting" ]; then
+    log "relayer container is restarting (Docker's restart policy handles it); not starting it"
+    return 1
+  fi
+  wait=$(( LAST_START + BACKOFF - $(now_s) ))
+  if [ "$LAST_START" -gt 0 ] && [ "$wait" -gt 0 ]; then
+    log "relayer container is $state; next start allowed in ${wait}s (backoff ${BACKOFF}s)"
+    return 1
+  fi
+  if [ "$LAST_START" -gt 0 ]; then BACKOFF=$(( BACKOFF * 2 > BACKOFF_MAX ? BACKOFF_MAX : BACKOFF * 2 )); fi
+  LAST_START=$(now_s)
   if [ "$state" = "missing" ]; then
     log "relayer container is gone: starting it (relayer/run.sh)"
     ./run.sh start >>"$LOG" 2>&1 || { log "relayer/run.sh failed (see above)"; return 1; }
@@ -50,7 +78,7 @@ ensure_relayer() {
   for _ in $(seq 1 30); do
     code=$(curl -s -o /dev/null -m 3 -w '%{http_code}' "$API/health" || true)
     if [ "$code" = "200" ] || [ "$code" = "503" ]; then log "relayer is up (API answers HTTP $code)"; return 0; fi
-    sleep 2
+    sleep "${WATCHDOG_POLL:-2}"
   done
   log "relayer started but its API does not answer after 60 s"
   return 1
@@ -100,6 +128,7 @@ check_payments() {
     while read -r a b c; do echo "$a $b $((c))"; done)
 }
 
+[ "${WATCHDOG_SOURCE_ONLY:-}" = 1 ] && return 0 # tests source the functions only
 log "watchdog started: every ${INTERVAL}s, grace ${GRACE}s, L1 at most one call per ${L1_MIN_GAP}s, log $LOG"
 while true; do
   ensure_relayer && check_payments

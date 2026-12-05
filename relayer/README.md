@@ -84,6 +84,14 @@ cat config.json.bak-sf1 > config.json     # in place, keeps the inode
 docker restart ulak-icm-relayer
 ```
 
+**Watchdog restart rules (changed 2026-12-05).** After the Mac woke from sleep at 11:31 UTC, DNS
+failed, the relayer exited, and every start got HTTP 429 from the managed L1 node while reading its
+config; Docker's restart policy plus the watchdog's `docker start` every minute kept it in that loop
+until 11:45. `watchdog.sh` now touches only a container that is stopped or missing, never one that is
+running (`/health` answers 503 by design) or `restarting` (Docker handles it), and waits at least
+5 minutes between its own starts, doubling up to 30 minutes, back to 5 after 10 healthy minutes.
+`relayer/test-watchdog.sh` checks these rules offline with fake `docker`/`curl`.
+
 **Recovery** (tested live on 2026-12-04, see below):
 
 ```bash
