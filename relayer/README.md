@@ -49,17 +49,24 @@ relayer starts from the chain head ("processed-missed-blocks set to false, start
 chain head" in the log), so **a payment sent while the relayer is down is not picked up later**.
 The USDC stays locked in `UlakGateway` and the message stays on Fuji; nothing is lost, it is late.
 
-**Can still restart itself (found 2026-12-05, son_rotus SF-1).** `process-missed-blocks: false` only
+**Still restarts about once an hour (found 2026-12-05, son_rotus SF-1).** `process-missed-blocks: false` only
 sets where processing starts. v1.8.4 asks for a 200-block `eth_getLogs` range again on every
-WebSocket reconnect and after an idle hour (`relayer/listener.go`, `vms/evm/subscriber.go`), the
+WebSocket reconnect and on an hourly catch-up (`relayer/listener.go`, `vms/evm/subscriber.go`), the
 public Fuji RPC rejects it ("block range too large"), the relayer exits and Docker restarts it from
-the chain head. Seven restarts were counted between 19:17 and 23:43 UTC on 2026-12-04, then none for the following five hours, so it is not a fixed schedule. A payment sent inside the restart window (13 s to 22 min) is skipped:
+the chain head. Eleven restarts were counted by 2026-12-05 04:45 UTC; since 22:26 UTC they come almost exactly once an hour (01:44, 02:44, 03:45, 04:45). A payment sent inside the restart window (13 s to 22 min) is skipped:
 `watchdog.sh` delivers it, normally within about two minutes. No relayer config key prevents it. The
 only lever is a Fuji RPC that accepts 200-block ranges for `source-blockchains[0].rpc-endpoint`: check a
 candidate with `eth_getLogs` over 200 blocks first, then change `config.json` and restart the relayer
 (it is bind-mounted from the `~/Projects/ulak` checkout, so editing that file there goes live within
 the hour). Until then keep the watchdog running and the Mac on AC power (`caffeinate -s` does not keep
 a Mac on battery awake).
+
+**Verified candidate (2026-12-05, one request each, read-only):** `https://avalanche-fuji-c-chain-rpc.publicnode.com`
+answered a 200-block and a 2,000-block `eth_getLogs` on the TeleporterMessenger (the 2,000-block range
+returned the two QA payments' messages), and `wss://avalanche-fuji-c-chain-rpc.publicnode.com` accepted
+`eth_subscribe newHeads`. The others tried did not qualify: dRPC (free plan caps ranges at 100 blocks),
+Blast API (shut down), Ankr and BlockPI (API key required), Omniatech (HTTP 521). The live relayer still
+uses `api.avax-test.network`; switching is the operator's decision.
 
 **Recovery** (tested live on 2026-12-04, see below):
 
