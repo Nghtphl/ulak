@@ -65,3 +65,37 @@ payments even at 25 gwei (0.0054 AVAX each → 9; at the observed 160 wei → mi
 (`evidence/invariants-after-live.json`): paid = minted = 1,120,000 usdc6, locked 6,119,947 = gateway
 USDC, supply 6,119,946,704,999,946,705 wei ≤ locked × 1e12, book 1.02e18 = credit 1,020,000 + 0
 refunds. All four invariants hold.
+
+## Fixes (Phase 3, §8 loop)
+
+Independent review of F-001/002/003/005/006 (commits 17b4846…8999e44): no blockers; its should-fix
+items (reservation identity on release, a 4xx/429 is not an ambiguous send, a rejected `?tx=` must not
+erase the stored hash) were fixed in a15438d. Items it raised that stay as they are, on purpose:
+the in-flight registry is per server instance (like the rate limit; on Vercel two instances can each
+accept, so F-003 is closed on one instance and narrowed, not eliminated, on many), and
+"This is not my payment: start over" can discard a slow real payment's receipt link (the hash is
+still in the C-Chain explorer and the receipt page keeps polling until the button is pressed).
+
+| ID | Status | Red test | Root cause | Candidates (chosen: **bold**) | Variants checked | Commit |
+|---|---|---|---|---|---|---|
+| F-001 | fixed | `e2e/tests/regressions.spec.ts` F-001 (red on :3100, green on :3500); `paid-invoice.test.ts` | `useJourney.ts` resumed any well-formed `?tx=`; `teleporter.ts` `findOutcome` matches the message id only; nothing compared the paid invoice id | A: compare in `PayInvoice` after the outcome. **B: decode `PaymentSent` from the Fuji receipt (`paidInvoiceIdFromLogs`) and drop a foreign/non-payment hash before any outcome is read** | localStorage path (same code), ictt and oneway ABIs, reverted receipts, no other `?tx=` reader | 17b4846 |
+| F-002 | fixed | F-002 ×3 in regressions.spec.ts | `ConnectButton` rendered the connector list: server 1 (`injected`), browser 2 (+ EIP-6963) → #418 and "Connect Injected" | A: `suppressHydrationWarning` / mount flag (list still jumps). **B: first render always one "Connect wallet"; choose on click** | `/seller`, `/ops`, two wallets, no wallet | fe6b19f |
+| F-003 | fixed (per instance) | `pay.test.ts` in-flight block (+ P-061) | `handlePay` read the open balance from the L1 only, which lags the Fuji tx | A: re-read the L1 after sending. **B: per-invoice reservation registry (`inflight.ts`) + same-signature guard** | refusal paths release; refunded payment expires by TTL; concurrent requests | 0acb94e, a15438d |
+| F-005 | fixed | F-005 e2e (fake clock) | no way out of `timeout`(submitted) / non-applied outcomes | A: auto-reset after N min. **B: explicit button, only where nothing real is bridging** | refunded/failed/unknown outcomes | 51906f3 |
+| F-006 | fixed | `receipt.test.ts` | `.catch(() => null)` turned every RPC error into "no receipt" | **`readReceipt` (null only for receipt-not-found)** | other `getTransactionReceipt` calls throw and retry | 8999e44 |
+| F-007 | fixed | `pay.test.ts`, `amount.test.ts` | partial payment could leave 0 < rest < 0.01 | API + form share `unpayableRest` | — | 0acb94e, c83c76c |
+| F-008 | fixed | `chain-switch.test.ts` | `ensureChain` rethrew the wallet's 4001 | `NetworkSwitchRejectedError` | seller L1 writes use the same path | 6405e01 |
+| F-009/010 | fixed (copy) | — | see triage | — | grep for the strings | 162e5f2 |
+| F-011 | fixed | `pay.test.ts` (timeout, 429), P-064, P-070, P-080, P-082 | blanket "you can retry"; node text echoed; viem retried 429 ×3 | distinct codes, generic messages, `retryCount: 0` | | 0acb94e, 8dd6a65 |
+| F-012 | fixed | `headers.test.ts` | no headers | static headers (no script CSP: needs nonces) | | e4eac69 |
+| F-013 | fixed | `l1-read.hardening.test.ts` L-010/011/024/032 | no filter/size limit; simulation revert cached | address + 10,000-block cap; 3 MB answer cap; no cache for `from` simulations; node 4xx passed on | | 8d0c7f7 |
+| F-014 | partly | CLS probe (PerformanceObserver) | receipt loads after first paint | `/l1/tx`: min-height 0.44→0.11 (mobile), 0.19→0.02 (desktop). `/pay/N`: reserving height made mobile worse (0.16 vs 0.12), reverted, left open | | 9305753 |
+| F-017 | fixed | R-L03/R-L04/R-P06, P-091 | char count vs bytes; batch = 1 request; `clear()` at key cap | byte limits, per-item cost, evict non-blocked | | 8dd6a65 |
+| F-021 | fixed | — | typecheck needs generated route types | `next typegen && tsc --noEmit` | | 3961a4a |
+| UM-1 | fixed | UM-1 e2e (320 px) | grid tracks `max-content 1fr`, unbreakable span | `minmax(0,1fr)`, wrap | | 003d84d |
+| SF-3/4/7/12 | fixed | fake-endpoint smoke run | see inv-scripts.md | | | e62e7ea |
+
+Still open (decisions or time): F-004 (contract: nothing in the deployed InvoiceBook can send a queued
+refund; README §8.1 line + user decision), SF-1 (relayer restarts hourly; needs a Fuji RPC that accepts
+200-block `eth_getLogs`, user decision, relayer may not be touched), F-015, F-016, F-018–F-020,
+UM-3…UM-11, L-030/L-040 (skipped tests), P-052 (accepted).
