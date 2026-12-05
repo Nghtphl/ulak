@@ -320,6 +320,15 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
               }}
             />
           )}
+          {/* A way out (F-005): a hash that never mines, or an outcome that applied nothing, must not
+              hide the pay panel for good. Not offered while a real payment is still bridging. */}
+          {(state.stage === "timeout" ? state.timedOutIn === "submitted" : o && o.kind !== "applied") && (
+            <p className="actions">
+              <button type="button" className="btn btn-ghost" onClick={reset}>
+                {state.stage === "timeout" ? "This is not my payment: start over" : "Close this receipt and pay again"}
+              </button>
+            </p>
+          )}
           {state.stage === "failed" && (
             <FailedOutcome
               error={state.error}

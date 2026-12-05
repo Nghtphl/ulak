@@ -56,3 +56,21 @@ test("F-002: with two wallet extensions the button offers both by name", async (
   await group.getByRole("button", { name: "Core" }).click();
   await expect(page.getByRole("button", { name: "Disconnect" }).first()).toBeVisible();
 });
+
+test("F-005: a ?tx= that never mines does not hide the pay panel for good", async ({ page }) => {
+  await installWallet(page, { address: VIEWER });
+  await page.clock.install();
+  await page.goto(`/pay/2?tx=0x${"11".repeat(32)}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Invoice #2" })).toBeVisible({ timeout: 45_000 });
+  await page.clock.fastForward(3 * 60_000);
+  const out = page.getByRole("button", { name: "This is not my payment: start over" });
+  // let the 5 s poll-interval tick run after the jump (the page may still be settling)
+  for (let i = 0; i < 10 && !(await out.isVisible()); i++) await page.clock.runFor(6_000);
+  await expect(out).toBeVisible();
+  await out.click();
+  // The receipt is gone and the page is back to the invoice itself (invoice 2 is paid, so the closed panel).
+  await expect(page.getByRole("region", { name: "Payment receipt" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Invoice closed" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("ulak:pay:2"))).toBeNull();
+  expect(page.url()).not.toContain("tx=");
+});
