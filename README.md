@@ -44,7 +44,7 @@
 | **Repository** | https://github.com/Nghtphl/ulak |
 | **Live demo** | [ulak-rho.vercel.app](https://ulak-rho.vercel.app): the frontend on Vercel, reading and writing the live contracts on Fuji and the Ulak L1 |
 | **Demo video** | TODO: 2.5 minutes at most (YouTube, Loom, Drive with public access) |
-| **Pitch deck** | TODO: link with public access, or "N/A" (optional) |
+| **Pitch deck** | N/A |
 | **Network** | Own Avalanche L1: Ulak (chain ID 362699); payments start on Avalanche Fuji (43113) |
 | **L1 bonus claimed** | Yes, see section 3.3 |
 | **Tech stack** | Solidity 0.8.25 + Foundry + OpenZeppelin; Avalanche ICM (Teleporter, icm-relayer); Next.js 16, React 19, wagmi 3, viem 2; Playwright |
@@ -159,7 +159,7 @@ starter kits are fine; list them. AI use is unlimited; say how you used it.
 
 ## 5. Problem
 
-TODO: Who has this problem, how they deal with it today, and why that is not good enough. Concrete beats general: one real scenario is better than three abstract claims.
+A small manufacturer in Türkiye sells goods to a buyer in Germany and sends an invoice. Today the money travels by international bank transfer: it takes days, both banks and intermediaries take fees, and until it lands nobody can say where it is. Some exporters already accept stablecoins to avoid this, but then a new set of problems starts. Incoming transfers do not carry the invoice number, so someone matches them to invoices by hand. The seller does not know who is behind the sending address. The buyer has to buy AVAX or ETH first just to pay the network fee. And the accountant gets a wallet history instead of receipts. The payment is fast, but collecting an invoice is still slow, manual and hard to audit.
 
 ## 6. Solution
 
@@ -171,7 +171,7 @@ Ulak is an invoice and payment app on its own Avalanche L1. The seller issues an
 
 **What makes it different:** (1) USDC is the L1's gas token and every unit is backed by USDC locked on C-Chain, with the proof on the landing page and `/ops`. (2) The buyer needs one signature and no AVAX; the receipt shows each stop and its real delivery time.
 
-**Business model:** TODO: who pays, for what, how much.
+**Business model:** The seller pays, the buyer never does. Today the only revenue is the L1's transaction fees, which `rewardManager` sends to the Ulak treasury instead of burning them. Planned: a small percentage fee per paid invoice (the rate is not set yet), taken in USDC on the L1 when the payment is applied, plus a monthly plan for sellers with high invoice volume. The platform's cost per payment is the C-Chain gas it pays for the buyer and the relayer's L1 gas (gas figures in §8.1).
 
 ## 7. Demo
 
@@ -480,7 +480,7 @@ Environment variables are listed in `frontend/.env.example`. Public ones (`NEXT_
 |---|---|---|---|
 | Yakup Bozkurt | Full-stack (solo team) | [Nghtphl](https://github.com/Nghtphl) | TODO |
 
-**After the hackathon:** TODO: will you keep building, and how much time can the team give it?
+**After the hackathon:** Yes. Next steps: open the L1 → C-Chain direction (refund and exit, §13), replace the manual KYC with a provider, and run a pilot with a few exporters.
 
 ## 15. Anything else
 
