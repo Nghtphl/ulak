@@ -114,7 +114,11 @@ function PayInvoiceReady({ id, idText }: { id: bigint; idText: string }) {
     return (
       <>
         <h1>Invoice #{idText}</h1>
-        <ErrorBox message="Could not read the invoice on Ulak L1." raw={rawError(invoice.error)} />
+        <ErrorBox message="Could not read the invoice on Ulak L1." raw={rawError(invoice.error)}>
+          <button type="button" className="btn btn-secondary" onClick={() => invoice.refetch()}>
+            Retry
+          </button>
+        </ErrorBox>
       </>
     );
   if (!inv || inv.status === 0) return <NotFound text="There is no invoice with this number on Ulak L1. Check the link your seller sent." />;
