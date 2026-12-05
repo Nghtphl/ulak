@@ -74,3 +74,11 @@ test("F-005: a ?tx= that never mines does not hide the pay panel for good", asyn
   expect(await page.evaluate(() => localStorage.getItem("ulak:pay:2"))).toBeNull();
   expect(page.url()).not.toContain("tx=");
 });
+
+test("UM-1: /l1/tx/<hash> does not scroll sideways at 320 px (WCAG 1.4.10)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/l1/tx/0x84ed5f1e5e7b8641a90777f97613db3e24e5089bae9933ca3f8a90928e2b2524`);
+  await expect(page.getByText(/PaymentApplied|Success/).first()).toBeVisible({ timeout: 45_000 });
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(over).toBeLessThanOrEqual(0);
+});
